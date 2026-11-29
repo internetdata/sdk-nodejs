@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 2.21.0 - 2026-11-29
+
+### Fixes
+
+- Read a lookup answer without company or abuse, each reading empty ([`66658de`](https://github.com/internetdata/sdk-nodejs/commit/66658ded52a225f34ef4ab9355010d684fbc71b2))
+- README: what a lookup without a key answers ([`166c20b`](https://github.com/internetdata/sdk-nodejs/commit/166c20b1bec5126139030329a8ea85ffd67b30ce))
+
 ## 2.20.0 - 2026-11-28
 
 ### Features
