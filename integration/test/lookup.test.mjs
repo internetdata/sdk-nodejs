@@ -1,7 +1,8 @@
 // The published package looking an address, an AS and a domain up against the
 // live API: keyless on prod and staging, and on staging with the CI key, whose
 // organization is on the free plan, so its answer carries every field while the
-// organization's full answers for the UTC day last and the basics after.
+// organization's full answers for the UTC day last, and past them the call raises
+// quota_exceeded with the basics as its result.
 //
 // What a served answer must satisfy whatever the plan: every member the spec
 // requires; a member the plan leaves out is ABSENT, never false or empty; an
@@ -17,7 +18,7 @@ import * as internetdata from '@internetdata/internetdata';
 import { skipForNoKey, stagingKey } from '../lib/key.mjs';
 import { INSTALLED_VERSION, needsVersion, requestFacts } from '../lib/staging.mjs';
 
-const NOT_YET = needsVersion('2.9.0', 'the lookups');
+const NOT_YET = needsVersion('3.0.0', 'a capped answer raising');
 const NO_KEY = NOT_YET || skipForNoKey();
 
 const PROD_API = 'https://api.internetdata.io';
@@ -27,13 +28,12 @@ const STAGING_API = 'https://api-staging.internetdata.io';
 const PROBE = '146.70.116.130';
 
 const FLAGS = ['is_bogon', 'is_tor', 'is_relay', 'is_anycast'];
-// A paid plan's and a free key's full answers', absent from the basics. The seven booleans, `company` and
-// `abuse` keep their public type until the next major, so they read false and empty there; `isBot` was
-// already optional and reads undefined.
-const HELD = ['is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent'];
-const HELD_OBJECTS = { company: { name: '', domain: '' }, abuse: { email: '' } };
-// Paid plans and a free key's full answers only: absent from the basics.
-const PAID = ['is_vpn', 'is_hosting', 'vpn', 'hosting', 'whois', 'rwhois', 'hosted_domains'];
+// Paid plans and a free key's full answers only: absent from the basics, the eight flags, `company` and
+// `abuse` among them.
+const PAID = [
+    'is_vpn', 'is_hosting', 'vpn', 'hosting', 'whois', 'rwhois', 'hosted_domains', 'is_bot', 'is_carrier',
+    'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent', 'company', 'abuse',
+];
 const PAID_IN = { location: ['city', 'latitude'] };
 
 const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
@@ -65,17 +65,6 @@ function assertBasics(result, label) {
         assert.equal(typeof result[camel(flag)], 'boolean', `${label}: ${flag} is required`);
     }
     assert.equal(result.isBogon, false, label);
-    for (const flag of ['is_bot', ...HELD]) {
-        assert.ok(!(flag in result.raw), `${label}: ${flag} is served without a key`);
-    }
-    for (const flag of HELD) {
-        assert.equal(result[camel(flag)], false, `${label}: ${flag} reads false when absent`);
-    }
-    assert.ok(!('isBot' in result), `${label}: is_bot must be absent, not false`);
-    for (const [object, empty] of Object.entries(HELD_OBJECTS)) {
-        assert.ok(!(object in result.raw), `${label}: ${object} is served without a key`);
-        assert.deepEqual(result[object], empty, `${label}: ${object} reads empty when absent`);
-    }
     for (const member of PAID) {
         assert.ok(!(member in result.raw), `${label}: ${member} is served without a key`);
         assert.ok(!(camel(member) in result), `${label}: ${member} must be absent, not false or empty`);
@@ -86,6 +75,25 @@ function assertBasics(result, label) {
         }
     }
     assert.deepEqual(result.tor, result.isTor ? result.tor : {}, `${label}: tor is {} when is_tor is false`);
+}
+
+// The key's organization usually has its day's full lookups spent, so a keyed lookup either answers with every
+// field and `cap_reached` false, or raises quota_exceeded whose result is the basics with it true. Never a count
+// or a fixed field set: which one a run sees depends on how many lookups the day has had.
+async function fullOrCapped(call, label) {
+    let answer;
+    let capped;
+    try {
+        answer = await call();
+    } catch (err) {
+        assert.ok(err instanceof internetdata.InternetDataError, `${label}: ${err}`);
+        assert.equal(err.kind, 'quota_exceeded', `${label}: ${err.message}`);
+        assert.equal(err.status, 200, label);
+        assert.equal(err.retryable, false, label);
+        assert.equal(err.result.capReached, true, `${label}: the error carries the answer with the basics`);
+        capped = err.result;
+    }
+    return { answer: answer, capped: capped };
 }
 
 for (const [env, baseUrl] of [['prod', undefined], ['staging', STAGING_API]]) {
@@ -166,23 +174,31 @@ test('a client on the API host authenticates at the apex', { skip: NOT_YET }, as
     assert.deepEqual(sent.map((f) => f.origin), ['https://staging.internetdata.io']);
 });
 
-test("the CI key's lookup has every field or the basics, and says which", { skip: NO_KEY }, async () => {
+test("the CI key's lookup has every field, or raises quota_exceeded with the basics", { skip: NO_KEY }, async () => {
     const sent = [];
     const keyed = clientFor(STAGING_API, stagingKey(), (fact) => sent.push(fact));
 
-    const result = await keyed.lookup(PROBE);
+    const { answer, capped } = await fullOrCapped(() => keyed.lookup(PROBE), 'lookup');
 
     // Without this the answer is indistinguishable from a keyless one.
     assert.ok(sent.length > 0 && sent.every((f) => f.carriedKey), 'the key never reached the wire');
-    assert.equal(result.ip, PROBE);
-    assert.equal(typeof result.trialExpired, 'boolean', 'a free-plan key answers trial_expired');
-    // The organization's first lookups of the UTC day are answered in full, and the rest with the basics:
-    // which half a run sees depends on how many the day has had.
-    assert.equal('is_vpn' in result.raw, !result.trialExpired, 'is_vpn is served exactly with the full answers');
-    assert.equal('isVpn' in result, !result.trialExpired);
-    assert.equal('is_bot' in result.raw, !result.trialExpired, 'is_bot is served exactly with the full answers');
-    assert.equal('company' in result.raw, !result.trialExpired, 'company is served exactly with the full answers');
-    assert.equal('abuse' in result.raw, !result.trialExpired, 'abuse is served exactly with the full answers');
+    assert.equal(sent.length, 1, 'a capped answer is never retried');
+    assert.ok(!('trial_expired' in (answer ?? capped).raw), 'the API dropped trial_expired');
+    if (answer !== undefined) {
+        assert.equal(answer.ip, PROBE);
+        assert.equal(answer.capReached, false, 'a returned answer is never the capped one');
+        assert.equal(answer.raw.cap_reached, false);
+        for (const member of ['is_vpn', 'is_bot', 'company', 'abuse']) {
+            assert.ok(member in answer.raw, `${member} is served with the full answers`);
+        }
+        assert.equal('isVpn' in answer, true);
+    } else {
+        assert.equal(capped.ip, PROBE);
+        for (const member of PAID) {
+            assert.ok(!(member in capped.raw), `${member} is absent from the basics`);
+            assert.ok(!(camel(member) in capped), `${member} reads absent, never false or empty`);
+        }
+    }
 });
 
 test("the CI key's entitlement names its plan and its usage", { skip: NO_KEY }, async () => {
@@ -212,10 +228,16 @@ test("the CI key's batch of two is refused as a bad request, once", { skip: NO_K
     assert.ok(sent[0].carriedKey, 'the key never reached the wire');
 });
 
-test("the CI key's batch of one is answered", { skip: NO_KEY }, async () => {
+test("the CI key's batch of one is answered, or is its own quota_exceeded", { skip: NO_KEY }, async () => {
     const got = await clientFor(STAGING_API, stagingKey()).lookupBatch(['8.8.4.4']);
 
-    const answer = got.get('8.8.4.4');
-    assert.ok(!(answer instanceof Error), `8.8.4.4 failed: ${answer?.message}`);
-    assert.equal(typeof answer.trialExpired, 'boolean');
+    // The entry is the answer with every field, or its own quota_exceeded carrying the basics.
+    const entry = got.get('8.8.4.4');
+    if (entry instanceof internetdata.InternetDataError) {
+        assert.equal(entry.kind, 'quota_exceeded', entry.message);
+        assert.equal(entry.status, 200);
+        assert.equal(entry.result.capReached, true);
+    } else {
+        assert.equal(entry.capReached, false);
+    }
 });
