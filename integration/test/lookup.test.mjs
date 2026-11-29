@@ -1,7 +1,7 @@
 // The published package looking an address, an AS and a domain up against the
 // live API: keyless on prod and staging, and on staging with the CI key, whose
-// organization is on the free plan, so its answer is a paid one while the day's
-// trial lasts and Unlimited's after.
+// organization is on the free plan, so its answer carries every field while the
+// organization's full answers for the UTC day last and the basics after.
 //
 // What a served answer must satisfy whatever the plan: every member the spec
 // requires; a member the plan leaves out is ABSENT, never false or empty; an
@@ -27,12 +27,14 @@ const STAGING_API = 'https://api-staging.internetdata.io';
 const PROBE = '146.70.116.130';
 
 const FLAGS = ['is_bogon', 'is_tor', 'is_relay', 'is_anycast'];
-// A paid plan's and the trial's, absent from an Unlimited answer. The seven booleans keep their public type
-// until the next major, so they read false there; `isBot` was already optional and reads undefined.
+// A paid plan's and a free key's full answers', absent from the basics. The seven booleans, `company` and
+// `abuse` keep their public type until the next major, so they read false and empty there; `isBot` was
+// already optional and reads undefined.
 const HELD = ['is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent'];
-// Paid plans and the trial only: absent from an Unlimited answer.
+const HELD_OBJECTS = { company: { name: '', domain: '' }, abuse: { email: '' } };
+// Paid plans and a free key's full answers only: absent from the basics.
 const PAID = ['is_vpn', 'is_hosting', 'vpn', 'hosting', 'whois', 'rwhois', 'hosted_domains'];
-const PAID_IN = { location: ['city', 'latitude'], company: ['type'], abuse: ['phone'] };
+const PAID_IN = { location: ['city', 'latitude'] };
 
 const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
@@ -57,7 +59,7 @@ async function batchAddresses(args) {
     return JSON.parse(await input.clone().text()).ips;
 }
 
-function assertUnlimited(result, label) {
+function assertBasics(result, label) {
     assert.equal(result.ip, PROBE, label);
     for (const flag of FLAGS) {
         assert.equal(typeof result[camel(flag)], 'boolean', `${label}: ${flag} is required`);
@@ -70,6 +72,10 @@ function assertUnlimited(result, label) {
         assert.equal(result[camel(flag)], false, `${label}: ${flag} reads false when absent`);
     }
     assert.ok(!('isBot' in result), `${label}: is_bot must be absent, not false`);
+    for (const [object, empty] of Object.entries(HELD_OBJECTS)) {
+        assert.ok(!(object in result.raw), `${label}: ${object} is served without a key`);
+        assert.deepEqual(result[object], empty, `${label}: ${object} reads empty when absent`);
+    }
     for (const member of PAID) {
         assert.ok(!(member in result.raw), `${label}: ${member} is served without a key`);
         assert.ok(!(camel(member) in result), `${label}: ${member} must be absent, not false or empty`);
@@ -83,11 +89,11 @@ function assertUnlimited(result, label) {
 }
 
 for (const [env, baseUrl] of [['prod', undefined], ['staging', STAGING_API]]) {
-    test(`a keyless lookup on ${env} is Unlimited's answer`, { skip: NOT_YET }, async () => {
+    test(`a keyless lookup on ${env} answers the basics`, { skip: NOT_YET }, async () => {
         const sent = [];
         const keyless = clientFor(baseUrl, '', (fact) => sent.push(fact));
 
-        assertUnlimited(await keyless.lookup(PROBE), env);
+        assertBasics(await keyless.lookup(PROBE), env);
         assert.deepEqual(sent.map((f) => `${f.origin}${f.path}`), [`${baseUrl ?? PROD_API}/${PROBE}`]);
         console.log(`testing @internetdata/internetdata@${INSTALLED_VERSION} against ${baseUrl ?? PROD_API}`);
     });
@@ -160,7 +166,7 @@ test('a client on the API host authenticates at the apex', { skip: NOT_YET }, as
     assert.deepEqual(sent.map((f) => f.origin), ['https://staging.internetdata.io']);
 });
 
-test("the CI key's lookup is a paid one or Unlimited's, and says which", { skip: NO_KEY }, async () => {
+test("the CI key's lookup has every field or the basics, and says which", { skip: NO_KEY }, async () => {
     const sent = [];
     const keyed = clientFor(STAGING_API, stagingKey(), (fact) => sent.push(fact));
 
@@ -170,11 +176,13 @@ test("the CI key's lookup is a paid one or Unlimited's, and says which", { skip:
     assert.ok(sent.length > 0 && sent.every((f) => f.carriedKey), 'the key never reached the wire');
     assert.equal(result.ip, PROBE);
     assert.equal(typeof result.trialExpired, 'boolean', 'a free-plan key answers trial_expired');
-    // The organization's trial is answered in full, and the rest as Unlimited's:
-    // which half a run sees depends on how much of the trial is left.
-    assert.equal('is_vpn' in result.raw, !result.trialExpired, 'is_vpn is served exactly while the trial lasts');
+    // The organization's first lookups of the UTC day are answered in full, and the rest with the basics:
+    // which half a run sees depends on how many the day has had.
+    assert.equal('is_vpn' in result.raw, !result.trialExpired, 'is_vpn is served exactly with the full answers');
     assert.equal('isVpn' in result, !result.trialExpired);
-    assert.equal('is_bot' in result.raw, !result.trialExpired, 'is_bot is served exactly while the trial lasts');
+    assert.equal('is_bot' in result.raw, !result.trialExpired, 'is_bot is served exactly with the full answers');
+    assert.equal('company' in result.raw, !result.trialExpired, 'company is served exactly with the full answers');
+    assert.equal('abuse' in result.raw, !result.trialExpired, 'abuse is served exactly with the full answers');
 });
 
 test("the CI key's entitlement names its plan and its usage", { skip: NO_KEY }, async () => {

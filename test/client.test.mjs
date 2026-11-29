@@ -13,8 +13,8 @@ const KEY = 'test-key';
 
 const data = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
 const answer = (name) => data.lookup.find((c) => c.name === name).body;
-// A served answer for any address: Unlimited's, as the corpus spells it.
-const served = (ip) => ({ ...answer('unlimited-answer'), ip: ip });
+// A served answer for any address: the free plan's basics, as the corpus spells it.
+const served = (ip) => ({ ...answer('free-answer'), ip: ip });
 const ENTITLEMENT = {
     org_id: 'o', apikey: { id: 'k', expires: null, allowed_cidrs: [] }, plan: { key: 'max', name: 'Max', tier: 'max' },
     usage: { requests: 1, quota: 10, hard_limit: null, window_start: '2026-10-01T00:00:00Z', window_end: '2026-11-01T00:00:00Z' },
@@ -454,9 +454,9 @@ function pathRecordingFetch() {
         } else if (path.endsWith('/batch')) {
             body = { results: { '9.9.9.9': served('9.9.9.9') }, errors: {} };
         } else if (path.startsWith('/asn/')) {
-            body = answer('asn-unlimited-answer');
+            body = answer('asn-free-answer');
         } else if (path.startsWith('/domain/')) {
-            body = answer('domain-unlimited-answer');
+            body = answer('domain-free-answer');
         } else if (path.endsWith('/entitlement')) {
             body = ENTITLEMENT;
         } else if (!path.startsWith('/api/') && !path.startsWith('/oauth/')) {

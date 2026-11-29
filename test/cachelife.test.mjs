@@ -1,4 +1,4 @@
-// A spent trial's or a reached cap's answer ends with a new UTC month or a raised
+// A free key's basics or a reached cap's answer ends with a paid plan, a new UTC day or a raised
 // cap, so it is cached for a minute at most rather than for the client's TTL.
 
 import assert from 'node:assert/strict';
@@ -12,8 +12,8 @@ const MINUTE = 60 * 1000;
 
 const data = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
 
-// A served answer for any address: Unlimited's, as the corpus spells it.
-const UNLIMITED = data.lookup.find((c) => c.name === 'unlimited-answer').body;
+// A served answer for any address: the free plan's basics, as the corpus spells it.
+const FREE = data.lookup.find((c) => c.name === 'free-answer').body;
 
 const FLAGS = {
     '45.83.91.1': {},
@@ -25,7 +25,7 @@ const FLAGS = {
 // Answers a lookup and a batch with each address's flags, counting requests.
 function api() {
     const state = { requests: 0 };
-    const answer = (ip) => ({ ...UNLIMITED, ip: ip, ...FLAGS[ip] });
+    const answer = (ip) => ({ ...FREE, ip: ip, ...FLAGS[ip] });
     const fetch = async (input) => {
         state.requests += 1;
         const path = new URL(input.url).pathname;

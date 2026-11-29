@@ -29,6 +29,9 @@ export type {
 type HeldFlag = 'is_carrier' | 'is_satellite' | 'is_ssh' | 'is_smtp' | 'is_web' | 'is_dns_resolver'
     | 'is_bittorrent';
 
+// The two objects a keyless answer no longer carries.
+type HeldObject = 'company' | 'abuse';
+
 /**
  * The wire's name for each flag a keyless answer no longer carries, by its `Result` name. Their public
  * types are held, so an absent one reads `false` until the next major; `raw` says which were sent.
@@ -39,6 +42,20 @@ export const HELD_FLAGS: Readonly<Record<string, HeldFlag>> = {
 };
 
 /**
+ * What an absent `company` or `abuse` reads as in a `Result`: the object with each member its type requires
+ * empty, as a bogon's answer has them, a fresh one each time so no caller shares or alters another's.
+ */
+const EMPTY_OBJECTS: Readonly<Record<HeldObject, () => Company | AbuseContact>> = {
+    company: () => ({ name: '', domain: '' }),
+    abuse: () => ({ email: '' }),
+};
+
+/** Every member of a `Result` whose public type is held, by the name the wire gives it. */
+export const HELD_MEMBERS: Readonly<Record<string, string>> = {
+    ...HELD_FLAGS, ...Object.fromEntries(Object.keys(EMPTY_OBJECTS).map((member) => [member, member])),
+};
+
+/**
  * The network announcing an address. Every answer carries `country` and `rpki_status`. The spec makes
  * `type` a paid plan's, so an answer may lack it, and it stays a string in this type until the next major.
  */
@@ -46,12 +63,12 @@ export type Asn = Omit<WireAsn, 'type' | 'country' | 'rpki_status'> & Required<P
     & Partial<Pick<WireAsn, 'country' | 'rpki_status'>>;
 
 /**
- * A lookup's answer as it came off the wire. `is_bot` and the seven flags from `is_carrier` to
- * `is_bittorrent` are on a paid plan or the trial: Unlimited's answer lacks all eight, though the seven
- * stay booleans in this type until the next major.
+ * A lookup's answer as it came off the wire. `is_bot`, the seven flags from `is_carrier` to
+ * `is_bittorrent`, `company` and `abuse` are on a paid plan or a free key's full answers: the basics lack
+ * all ten, though the seven flags and the two objects stay present in this type until the next major.
  */
-export type LookupResponse = Omit<WireLookupResponse, 'asn' | 'is_bot' | HeldFlag> & { asn: Asn }
-    & Partial<Pick<WireLookupResponse, 'is_bot'>> & Required<Pick<WireLookupResponse, HeldFlag>>;
+export type LookupResponse = Omit<WireLookupResponse, 'asn' | 'is_bot' | HeldFlag | HeldObject> & { asn: Asn }
+    & Partial<Pick<WireLookupResponse, 'is_bot'>> & Required<Pick<WireLookupResponse, HeldFlag | HeldObject>>;
 
 /** An address the domain resolves to, and the network announcing it. */
 export type DomainHost = Omit<WireDomainHost, 'asn'> & { asn: Asn };
@@ -90,7 +107,7 @@ export const LICENSE_TYPES: readonly NonNullable<LicenseType>[] = [
  * `undefined` is "not in your plan", `false` is "checked, and no". Use
  * `?? false` when you only care whether the address is flagged. The same holds
  * inside `location`, `asn`, `company` and `abuse`, whose paid members are
- * absent on Unlimited.
+ * absent from the basics, `company` and `abuse` themselves included.
  *
  * A detail object that is present but empty (`{}`, and Web IP's `[]`) means the
  * flag above it is false. A populated one always carries every one of its keys.
@@ -113,10 +130,10 @@ export interface Result {
     isAnycast: boolean;
     /**
      * `isCarrier` to `isBittorrent` are the flags of Carrier IP, Satellite IP, SSH IP, SMTP IP, Web IP, DNS
-     * Resolver IP and BitTorrent IP, on a paid plan or the trial. Unlimited's answer does not send them, and
-     * they read `false` there so code written when it did keeps working; they become optional at the next
-     * major. `raw` has a member only when the API sent it, and a `blockCondition` on one an answer lacks is
-     * reported as a plan gap.
+     * Resolver IP and BitTorrent IP, on a paid plan or a free key's full answers. The basics do not send
+     * them, and they read `false` there so code written when they did keeps working; they become optional
+     * at the next major. `raw` has a member only when the API sent it, and a `blockCondition` on one an
+     * answer lacks is reported as a plan gap.
      */
     isCarrier: boolean;
     isSatellite: boolean;
@@ -127,19 +144,19 @@ export interface Result {
     isBittorrent: boolean;
     /**
      * In Bot IP: an automated client's address, such as a search engine's or an AI
-     * company's crawler; `bot` says whose. On a paid plan or the trial, so it is
-     * `undefined` on Unlimited's answer.
+     * company's crawler; `bot` says whose. On a paid plan or a free key's full answers, so it is
+     * `undefined` on the basics.
      */
     isBot?: boolean;
     /**
-     * On answers to a key on the free plan only: `false` while its organization's
-     * trial of every field lasts, `true` once the answer has Unlimited's.
+     * On answers to a key on the free plan only: `false` while the organization's full answers
+     * for the UTC day last, `true` once they are used and the answer has the basics.
      */
     trialExpired?: boolean;
     /**
      * On answers to a key on a paid plan only: `false` while the answer has every
      * field, `true` once the organization's overage cap is reached and the answer
-     * has Unlimited's. Lookups answered past the cap are not billed.
+     * has the basics. Lookups answered past the cap are not billed.
      */
     capReached?: boolean;
 
@@ -167,9 +184,19 @@ export interface Result {
 
     location: Location;
     asn: Asn;
+    /**
+     * Who uses the address. On a paid plan or a free key's full answers: the basics lack it, and it reads
+     * `{ name: '', domain: '' }` there so code written when every answer had it keeps working; it becomes
+     * optional at the next major. `raw` has it only when the API sent it, and a `blockCondition` naming a
+     * member of it is reported as a plan gap, as `company`, when the answer lacks it.
+     */
     company: Company;
     /** The name the address's reverse DNS (PTR) record points to, empty when it has none. */
     hostname: string;
+    /**
+     * Where to report abuse. On a paid plan or a free key's full answers, held like `company`: it reads
+     * `{ email: '' }` when the answer lacks it.
+     */
     abuse: AbuseContact;
     whois?: Whois;
     rwhois?: Rwhois;
@@ -279,9 +306,14 @@ const DOMAIN_RESULT_NAMES: Record<keyof DomainLookupResponse, Exclude<keyof Doma
 
 export function toResult(body: LookupResponse): Result {
     const result = renamed<LookupResponse, Result>(body, RESULT_NAMES);
-    // Held at their public type: an answer without one reads false, as Unlimited's did before.
+    const held = result as unknown as Record<string, unknown>;
+    // Held at their public type: an answer without one reads as the type's empty value, false for a flag,
+    // as the basics did before they lacked it.
     for (const member of Object.keys(HELD_FLAGS)) {
-        (result as unknown as Record<string, unknown>)[member] ??= false;
+        held[member] ??= false;
+    }
+    for (const [member, empty] of Object.entries(EMPTY_OBJECTS)) {
+        held[member] ??= empty();
     }
     return result;
 }

@@ -22,9 +22,9 @@ const KEY = 'test-key';
 
 const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
-// A served answer for any address: Unlimited's, as the corpus spells it.
-const UNLIMITED = data.lookup.find((c) => c.name === 'unlimited-answer').body;
-const served = (ip) => ({ ...UNLIMITED, ip: ip });
+// A served answer for any address: the free plan's basics, as the corpus spells it.
+const FREE = data.lookup.find((c) => c.name === 'free-answer').body;
+const served = (ip) => ({ ...FREE, ip: ip });
 
 // A lookup stand-in that answers from a table and counts what it was asked for,
 // so "never touched the network" is asserted rather than assumed.
@@ -111,6 +111,8 @@ function client(reply, options = {}) {
 test('every refusal maps to the kind the corpus pins', async () => {
     const calls = {
         'lookup': (c) => c.lookup('146.70.116.130'),
+        'lookupAsn': (c) => c.lookupAsn(9009),
+        'lookupDomain': (c) => c.lookupDomain('example.com'),
         'database.list': (c) => c.database.list(),
     };
     for (const [call, invoke] of Object.entries(calls)) {
@@ -140,10 +142,17 @@ test('every refusal maps to the kind the corpus pins', async () => {
 // Retries on, so a classifier that marks one of these retryable sends more than
 // one request.
 test('a refusal the corpus pins as not retryable is sent once, with retries on', async () => {
-    for (const c of data.errors.filter((e) => !e.expect.retryable)) {
-        const c8n = client({ status: c.status, body: c.body, headers: c.headers }, { retries: 2 });
-        await assert.rejects(() => c8n.client.lookup('146.70.116.130'), (err) => err.kind === c.expect.kind);
-        assert.equal(c8n.calls.length, 1, `${c.name}: sent again`);
+    const calls = {
+        lookup: (c) => c.lookup('146.70.116.130'),
+        lookupAsn: (c) => c.lookupAsn(9009),
+        lookupDomain: (c) => c.lookupDomain('example.com'),
+    };
+    for (const [call, invoke] of Object.entries(calls)) {
+        for (const c of data.errors.filter((e) => !e.expect.retryable)) {
+            const c8n = client({ status: c.status, body: c.body, headers: c.headers }, { retries: 2 });
+            await assert.rejects(() => invoke(c8n.client), (err) => err.kind === c.expect.kind);
+            assert.equal(c8n.calls.length, 1, `${call} ${c.name}: sent again`);
+        }
     }
 });
 
@@ -218,10 +227,16 @@ test('a bogon is answered locally in the full paid shape', async () => {
 });
 
 // Held at their public type until the next major: these seven are a boolean in `Result`, so an answer
-// without one reads false. `isBot` was already optional there, and reads absent like any other paid member.
-const HELD_FLAGS = [
-    'is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent',
-];
+// without one reads false, and `company` and `abuse` an object with each required member empty. `isBot`
+// was already optional there, and reads absent like any other paid member.
+const HELD = {
+    ...Object.fromEntries(
+        ['is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent']
+            .map((flag) => [flag, false]),
+    ),
+    company: { name: '', domain: '' },
+    abuse: { email: '' },
+};
 
 // Absent is "not in your plan", never false or zero, at the top level and inside
 // a shared object alike; an empty detail object is present.
@@ -252,8 +267,8 @@ test('a lookup keeps absent apart from false across every plan shape', async () 
             assert.deepEqual(r[camel(k)], empty, `${c.name}: ${k} must be present and empty`);
         }
         for (const k of c.expect.absent) {
-            if (HELD_FLAGS.includes(k)) {
-                assert.equal(r[camel(k)], false, `${c.name}: ${k} is held at boolean, so absent reads false`);
+            if (k in HELD) {
+                assert.deepEqual(r[camel(k)], HELD[k], `${c.name}: ${k} is held at its type, so absent reads empty`);
                 assert.ok(!(k in r.raw), `${c.name}: ${k} must be absent from raw`);
             } else {
                 assert.ok(!(camel(k) in r), `${c.name}: ${k} must be ABSENT, not false or zero`);
@@ -381,8 +396,8 @@ test('caching can be turned off', async () => {
 // The AS and domain lookups are served every time: nothing about them is cached.
 test('an AS or domain lookup is never cached', async () => {
     for (const [name, invoke] of [
-        ['asn-unlimited-answer', (c) => c.lookupAsn(9009)],
-        ['domain-unlimited-answer', (c) => c.lookupDomain('example.com')],
+        ['asn-free-answer', (c) => c.lookupAsn(9009)],
+        ['domain-free-answer', (c) => c.lookupDomain('example.com')],
     ]) {
         const stub = stubFetch({ body: data.lookup.find((c) => c.name === name).body });
         const client = new InternetData({ fetch: stub.fetch });

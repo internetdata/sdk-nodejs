@@ -12,8 +12,8 @@ import {
 
 const data = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
 
-// Served answers from the lookup corpus: Unlimited's, and a paid plan's.
-const UNLIMITED = data.lookup.find((c) => c.name === 'unlimited-answer').body;
+// Served answers from the lookup corpus: the free plan's basics, and a paid plan's.
+const FREE = data.lookup.find((c) => c.name === 'free-answer').body;
 const PAID = data.lookup.find((c) => c.name === 'paid-full-shape').body;
 const PUBLIC_IP = PAID.ip;
 
@@ -62,10 +62,10 @@ for (const c of data.middleware.conditions) {
 }
 
 // `is_bot` is a paid plan's: a condition on it blocks a bot's address and lets any other through, and on
-// Unlimited's answer, which lacks it, it is a plan gap.
+// the basics, which lack it, it is a plan gap.
 test('an isBot condition blocks a bot and passes anything else', async () => {
     const bot = data.lookup.find((c) => c.name === 'paid-bot').body;
-    const cases = [[bot, true, []], [PAID, false, []], [UNLIMITED, false, ['isBot']]];
+    const cases = [[bot, true, []], [PAID, false, []], [FREE, false, ['isBot']]];
     for (const [body, blocked, missing] of cases) {
         const result = await clientServing(body).lookup(body.ip);
         assert.equal(matchesCondition({ isBot: true }, result), blocked, body.ip);
@@ -74,6 +74,43 @@ test('an isBot condition blocks a bot and passes anything else', async () => {
     const bogon = await new InternetData().lookup('10.0.0.1');
     assert.equal(matchesCondition({ isBot: true }, bogon), false);
     assert.deepEqual(missingMembers({ isBot: true }, bogon), []);
+});
+
+// `company` and `abuse` read as an object of empty members when the answer lacks them, so presence is the
+// wire's: a term on either is reported by the object's name, whatever it names inside, and never matches,
+// an empty value included. A member of either that the answer carries is judged as before.
+test('a term inside a company or an abuse the answer lacks is reported as the object and never matches', async () => {
+    const lacking = await clientServing(FREE).lookup(FREE.ip);
+    assert.deepEqual(lacking.company, { name: '', domain: '' });
+    assert.deepEqual(lacking.abuse, { email: '' });
+    for (const [condition, missing] of [
+        [{ company: { name: 'M247' } }, ['company']],
+        [{ company: { name: '' } }, ['company']],
+        [{ company: { type: 'hosting' } }, ['company']],
+        [{ abuse: { email: '' } }, ['abuse']],
+        [{ abuse: { phone: '1' } }, ['abuse']],
+        [[{ company: { domain: 'm247.ro' } }, { abuse: { email: 'abuse@m247.ro' } }], ['abuse', 'company']],
+    ]) {
+        assert.equal(matchesCondition(condition, lacking), false, JSON.stringify(condition));
+        assert.deepEqual(missingMembers(condition, lacking).sort(), missing, JSON.stringify(condition));
+    }
+    const warnings = [];
+    const core = createCore({
+        client: clientServing(FREE), blockCondition: { company: { name: '' } }, onWarn: (m) => warnings.push(m),
+    }, defaultIpSelector);
+    assert.equal((await core.evaluate(req())).blocked, false);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /names company, which your plan does not include/);
+    const throwing = createCore({
+        client: clientServing(FREE), blockCondition: { abuse: { email: '' } }, onMissingField: 'throw',
+    }, defaultIpSelector);
+    await assert.rejects(() => throwing.evaluate(req()), /names abuse/);
+
+    const sent = await clientServing(PAID).lookup(PAID.ip);
+    assert.equal(matchesCondition({ company: { name: PAID.company.name } }, sent), true);
+    assert.deepEqual(missingMembers({ company: { name: PAID.company.name } }, sent), []);
+    assert.equal(matchesCondition({ company: { name: 'someone else' } }, sent), false);
+    assert.equal(matchesCondition({ abuse: { email: PAID.abuse.email } }, sent), true);
 });
 
 for (const c of data.middleware.invalidConditions) {
@@ -99,7 +136,7 @@ const view = (r) => ({
 const { defaultIpSelector, xffIpSelector, headerIpSelector } = bindSelectors(view);
 
 test('enriches without blocking when no condition is configured', async () => {
-    const core = createCore({ client: clientServing(UNLIMITED) }, defaultIpSelector);
+    const core = createCore({ client: clientServing(FREE) }, defaultIpSelector);
     const out = await core.evaluate(req());
     assert.equal(out.blocked, false);
     assert.equal(out.result.location.country, 'AT');
@@ -109,13 +146,13 @@ test('enriches without blocking when no condition is configured', async () => {
 
 test('a country condition blocks without a key, and another country passes', async () => {
     const blocking = createCore(
-        { client: clientServing(UNLIMITED), blockCondition: { location: { country: ['DE', 'AT'] } } },
+        { client: clientServing(FREE), blockCondition: { location: { country: ['DE', 'AT'] } } },
         defaultIpSelector,
     );
     assert.equal((await blocking.evaluate(req())).blocked, true);
 
     const passing = createCore(
-        { client: clientServing(UNLIMITED), blockCondition: { location: { country: 'DE' } } },
+        { client: clientServing(FREE), blockCondition: { location: { country: 'DE' } } },
         defaultIpSelector,
     );
     assert.equal((await passing.evaluate(req())).blocked, false);
@@ -227,7 +264,7 @@ test('an IPv4-mapped visitor is looked up and blocked as the IPv4 address it car
 });
 
 test('a missing member is warned about once, or thrown on request', async () => {
-    const free = clientServing(UNLIMITED);
+    const free = clientServing(FREE);
     const warnings = [];
     const warned = createCore({
         client: free, blockCondition: { isHosting: true }, onWarn: (m) => warnings.push(m),
@@ -249,13 +286,13 @@ test('a missing member is warned about once, or thrown on request', async () => 
     assert.equal((await quiet.evaluate(req())).blocked, false);
 });
 
-// location is on every plan and its city is not, so a city condition on
-// Unlimited can never fire: it is reported by its path, not passed over because
+// location is in the basics and its city is not, so a city condition on
+// the basics can never fire: it is reported by its path, not passed over because
 // location itself was served.
 test('a paid member inside an object every plan gets is warned about by its path', async () => {
     const warnings = [];
     const core = createCore({
-        client: clientServing(UNLIMITED),
+        client: clientServing(FREE),
         blockCondition: { location: { city: 'Vienna' } },
         onWarn: (m) => warnings.push(m),
     }, defaultIpSelector);

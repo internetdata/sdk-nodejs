@@ -1,4 +1,4 @@
-import { HELD_FLAGS, type Result } from '../types.js';
+import { HELD_MEMBERS, type Result } from '../types.js';
 
 /**
  * A bound on a numeric member. Every key present must hold, so
@@ -54,9 +54,8 @@ export function matchesCondition(
     condition: BlockCondition | BlockCondition[], result: Result,
 ): boolean {
     const any = Array.isArray(condition) ? condition : [condition];
-    return any.some((one) => matchesObject(
-        one as Record<string, unknown>, result as unknown as Record<string, unknown>,
-    ));
+    const answer = result as unknown as Record<string, unknown>;
+    return any.some((one) => matchesObject(one as Record<string, unknown>, answer, wireOf(answer)));
 }
 
 /**
@@ -86,8 +85,7 @@ export function missingMembers(
     const any = Array.isArray(condition) ? condition : [condition];
     const missing = new Set<string>();
     const answer = result as unknown as Record<string, unknown>;
-    // A held flag reads false when the API did not send it, so its presence is the wire answer's.
-    const wire = isRecord(answer['raw']) ? answer['raw'] : undefined;
+    const wire = wireOf(answer);
     for (const one of any) {
         collectMissing(one as Record<string, unknown>, answer, '', missing, wire);
     }
@@ -138,19 +136,28 @@ function collectMissing(
     }
 }
 
-// The wire is given for the top level alone, where the held flags are.
+// A held flag reads false and a held object empty when the API did not send them, so their presence is the
+// wire answer's: `raw`.
+function wireOf(answer: Record<string, unknown>): Record<string, unknown> | undefined {
+    return isRecord(answer['raw']) ? answer['raw'] : undefined;
+}
+
+// The wire is given for the top level alone, where the held members are. A term inside an object the wire
+// lacks is reported as that object.
 function notSent(member: string, wire: Record<string, unknown> | undefined): boolean {
-    return wire !== undefined && Object.hasOwn(HELD_FLAGS, member) && !(HELD_FLAGS[member]! in wire);
+    return wire !== undefined && Object.hasOwn(HELD_MEMBERS, member) && !(HELD_MEMBERS[member]! in wire);
 }
 
 function matchesObject(
-    condition: Record<string, unknown>, value: Record<string, unknown>,
+    condition: Record<string, unknown>, value: Record<string, unknown>, wire?: Record<string, unknown>,
 ): boolean {
     for (const [key, want] of Object.entries(condition)) {
         if (constraintCount(want) === 0) {
             continue;
         }
-        if (!(key in value) || !matchesValue(want, value[key])) {
+        // What an absent member reads as is no answer, so a term on it never matches: an empty `company`
+        // would else satisfy `{ company: { name: '' } }`.
+        if (!(key in value) || notSent(key, wire) || !matchesValue(want, value[key])) {
             return false;
         }
     }

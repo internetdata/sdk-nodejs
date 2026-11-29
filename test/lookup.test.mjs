@@ -18,11 +18,11 @@ const data = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import
 const IP = '146.70.116.130';
 const OTHER = '9.9.9.9';
 
-// A served answer for any address: Unlimited's, as the corpus spells it.
-const UNLIMITED = data.lookup.find((c) => c.name === 'unlimited-answer').body;
-const served = (ip) => ({ ...UNLIMITED, ip: ip });
-const ASN = data.lookup.find((c) => c.name === 'asn-unlimited-answer').body;
-const DOMAIN = data.lookup.find((c) => c.name === 'domain-unlimited-answer').body;
+// A served answer for any address: the free plan's basics, as the corpus spells it.
+const FREE = data.lookup.find((c) => c.name === 'free-answer').body;
+const served = (ip) => ({ ...FREE, ip: ip });
+const ASN = data.lookup.find((c) => c.name === 'asn-free-answer').body;
+const DOMAIN = data.lookup.find((c) => c.name === 'domain-free-answer').body;
 const ENTITLEMENT = {
     org_id: '85bb51e4-2eb6-4a31-8e4d-02ba8b98fe61',
     apikey: { id: '0ab424cc-7619-4dad-b027-afacdc2cedb0', expires: null, allowed_cidrs: [] },
@@ -570,7 +570,7 @@ test('a per-call timeoutMs applies to each attempt', async () => {
 // Retry-After must not be waited out after the last attempt.
 test('a lookup Retry-After is not waited out when no retry follows', async () => {
     const fetch = async () => Response.json(
-        { error: 'rate limit for Unlimited lookups exceeded' },
+        { error: 'rate limit for free lookups exceeded' },
         { status: 429, headers: { 'retry-after': '3' } },
     );
     // One retry waits the header once, then p-retry's own 1 s backoff.
@@ -726,8 +726,8 @@ const ASN_PAID = data.lookup.find((c) => c.name === 'asn-paid-answer').body;
 const DOMAIN_PAID = data.lookup.find((c) => c.name === 'domain-paid-answer').body;
 
 // A paid domain answer's hosting, co-hosted domains, home page, redirects and
-// backlinks come back on their camelCase names, and an Unlimited answer has none.
-test('a paid domain answer carries its hosting, home page and linking domains; Unlimited none', async () => {
+// backlinks come back on their camelCase names, and a free answer has none.
+test('a paid domain answer carries its hosting, home page and linking domains; a free one none', async () => {
     const paid = await rawClient(body(JSON.stringify(DOMAIN_PAID))).client.lookupDomain('example.com');
     assert.deepEqual(paid.hosting, DOMAIN_PAID.hosting);
     assert.equal(paid.hosting[1].asn.prefix, '2001:db8::/32');
@@ -782,6 +782,18 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'an asn of "5"': [look, { ...lookup, asn: { ...lookup.asn, asn: '5' } }],
         'an asn rpki_status of 1': [look, { ...lookup, asn: { ...lookup.asn, rpki_status: 1 } }],
         'a company type of 1': [look, { ...lookup, company: { ...lookup.company, type: 1 } }],
+        'company as null': [look, { ...lookup, company: null }],
+        'company as "x"': [look, { ...lookup, company: 'x' }],
+        'company as []': [look, { ...lookup, company: [] }],
+        'company as {}': [look, { ...lookup, company: {} }],
+        'a company without name': [look, { ...lookup, company: without(lookup.company, 'name') }],
+        'a company without domain': [look, { ...lookup, company: without(lookup.company, 'domain') }],
+        'a company name of null': [look, { ...lookup, company: { ...lookup.company, name: null } }],
+        'abuse as null': [look, { ...lookup, abuse: null }],
+        'abuse as 1': [look, { ...lookup, abuse: 1 }],
+        'abuse as {}': [look, { ...lookup, abuse: {} }],
+        'abuse without email': [look, { ...lookup, abuse: without(lookup.abuse, 'email') }],
+        'an abuse email of null': [look, { ...lookup, abuse: { ...lookup.abuse, email: null } }],
         'abuse validated as "no"': [look, { ...lookup, abuse: { ...lookup.abuse, validated: 'no' } }],
         'a whois asn of "1"': [look, { ...lookup, whois: { ...lookup.whois, asn: '1' } }],
         'rwhois as {}': [look, { ...lookup, rwhois: {} }],
@@ -872,15 +884,18 @@ test('a member of the wrong type is a retried server_error carrying its status',
     assert.equal(c.calls.length, 1);
 });
 
-// Unlimited's answer lacks the eight flags, and may lack `asn.type`. It reads, a lookup and a batch
-// entry alike: the seven booleans read false, `isBot` is undefined, and `raw` is what the API sent.
+// The basics lack the eight flags, `company` and `abuse`, and may lack `asn.type`. They read, a lookup and a
+// batch entry alike: the seven booleans read false, `company` and `abuse` an object of empty members, `isBot`
+// is undefined, and `raw` is what the API sent.
 const camelOf = (name) => name.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
 function leanAnswer(flags, withType) {
-    const answer = { ...served(IP), asn: { ...UNLIMITED.asn } };
+    const answer = { ...served(IP), asn: { ...FREE.asn } };
     for (const flag of PAID_FLAGS) {
         delete answer[flag];
     }
+    delete answer.company;
+    delete answer.abuse;
     if (!withType) {
         delete answer.asn.type;
     }
@@ -903,7 +918,11 @@ test('an answer without the paid plan flags or asn.type is read, as a lookup and
                 assert.equal(flag in result.raw, false, flag);
             }
             assert.equal('isBot' in result, false);
-            assert.equal(result.isAnycast, UNLIMITED.is_anycast);
+            assert.deepEqual(result.company, { name: '', domain: '' });
+            assert.deepEqual(result.abuse, { email: '' });
+            assert.equal('company' in result.raw, false);
+            assert.equal('abuse' in result.raw, false);
+            assert.equal(result.isAnycast, FREE.is_anycast);
             assert.equal(result.asn.type, answer.asn.type);
         }
     }
@@ -919,6 +938,36 @@ test('a flag the answer carries reads as sent, true or false', async () => {
             }
         }
     }
+});
+
+// A company or an abuse the answer carries reads as sent, its required members alone included; one it lacks
+// is a fresh empty object each time, so altering a result never alters another.
+test('a company or an abuse the answer carries reads as sent, and an absent one is its own empty object', async () => {
+    for (const [company, abuse] of [
+        [{ name: 'M247', domain: 'm247.ro' }, { email: 'abuse@m247.ro' }],
+        [{ name: '', domain: '' }, { email: '' }],
+        [{ ...PAID.company }, { ...PAID.abuse }],
+    ]) {
+        const answer = { ...leanAnswer({}, true), company: company, abuse: abuse };
+        for (const result of await readTwice(answer)) {
+            assert.deepEqual(result.company, company);
+            assert.deepEqual(result.abuse, abuse);
+            assert.deepEqual(result.raw.company, company);
+            assert.deepEqual(result.raw.abuse, abuse);
+        }
+    }
+    const half = { ...leanAnswer({}, true), company: { name: 'M247', domain: 'm247.ro' } };
+    const [one] = await readTwice(half);
+    assert.deepEqual(one.abuse, { email: '' });
+    assert.equal('abuse' in one.raw, false);
+
+    const lean = leanAnswer({}, true);
+    const [first, second] = [await readTwice(lean), await readTwice(lean)].map(([result]) => result);
+    first.company.name = 'altered';
+    first.abuse.email = 'altered';
+    assert.deepEqual(second.company, { name: '', domain: '' });
+    assert.deepEqual(second.abuse, { email: '' });
+    assert.equal(first.company === second.company, false);
 });
 
 // A domain lookup's hosting rows carry the same network, so one without `type` reads too.
