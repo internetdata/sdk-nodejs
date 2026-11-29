@@ -17,7 +17,7 @@ Requires Node.js 22 or newer. TypeScript types are included.
 
 ## Usage
 
-**No API key needed to start.** Unlimited, the free plan, answers Tor, relay and anycast, reverse DNS, country-level `location`, `asn`, the company's name and domain and the abuse email, with no daily or monthly cap, with a key or without one.
+**No API key needed to try it.** A lookup without one answers the basics: Tor, relay and anycast, reverse DNS, and country-level `location` and `asn`. The address's `company` and its `abuse` contact are not among them: they come with a free key's full answers or a paid plan. A free key answers every field on its organization's first lookups each UTC day, then the basics.
 
 ```js
 import { InternetData } from '@internetdata/internetdata';
@@ -28,12 +28,12 @@ const result = await client.lookup('146.70.116.130');
 console.log(result.isTor);              // false
 console.log(result.isAnycast);          // whether it is announced from many places at once
 console.log(result.location.country);   // the ISO 3166 country code
-console.log(result.company.name);       // who the address belongs to
+console.log(result.asn.name);           // the network announcing it
 ```
 
 ### With an API key
 
-A paid plan answers every field: `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_carrier`, `is_satellite` and the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent) as well, city-level location, the whois records, the detail behind each flag, and `user_agent` for a lookup that sends one. Its quotas differ only in how many lookups they include, and a free account tries every field. Create a key in the [console](https://app.internetdata.io), then pass it in:
+A paid plan answers every field: `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_carrier`, `is_satellite` and the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent) as well, the company and its abuse contact, city-level location, the whois records, the detail behind each flag, and `user_agent` for a lookup that sends one. Its quotas differ only in how many lookups they include. A free key answers the same on its organization's first lookups each UTC day, then the basics. Create a key in the [console](https://app.internetdata.io), then pass it in:
 
 ```js
 const client = new InternetData({ apiKey: process.env.INTERNETDATA_API_KEY });
@@ -42,6 +42,7 @@ const result = await client.lookup('146.70.116.130');
 console.log(result.isVpn);           // on a paid plan
 console.log(result.vpn?.provider);   // on a paid plan
 console.log(result.location.city);   // on a paid plan
+console.log(result.company.name);    // who uses the address, on a paid plan or a free key's full answers
 console.log(result.bot?.agents);     // ['Googlebot'] for a crawler's address, on a paid plan
 ```
 
@@ -57,7 +58,7 @@ console.log(domain.isRegistered);   // true
 console.log(domain.dns?.mx);        // on a paid plan
 ```
 
-Unlimited answers an AS's registration, and whether a domain is registered and which record types it has. A paid plan adds the AS's whois record, prefixes, rank, Tier 1 flag, upstreams, peers, downstreams and hosted domains, and the domain's records, IP ranges, whether it is disposable, the network behind each of its addresses, the other domains on its first IPv4 address, what its home page says and links to, and the domains whose home pages redirect or link to it. Neither lookup is cached or batched, and `lookup` refuses an AS or a domain before sending it.
+The basics answer an AS's registration, and whether a domain is registered and which record types it has. A paid plan adds the AS's whois record, prefixes, rank, Tier 1 flag, upstreams, peers, downstreams and hosted domains, and the domain's records, IP ranges, whether it is disposable, the network behind each of its addresses, the other domains on its first IPv4 address, what its home page says and links to, and the domains whose home pages redirect or link to it. Neither lookup is cached or batched, and `lookup` refuses an AS or a domain before sending it.
 
 ### Your own address
 
@@ -68,7 +69,7 @@ console.log(result.ip);   // the address we saw this call come from
 
 ### The visitor's user agent
 
-Pass the `User-Agent` of the request you are deciding on, and on a paid plan or the trial the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
+Pass the `User-Agent` of the request you are deciding on, and on a paid plan or a free key's full answers the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
 
 ```js
 const result = await client.lookup('66.249.66.1', { userAgent: req.headers['user-agent'] });
@@ -80,7 +81,7 @@ await client.myIp({ userAgent: 'my-app/1.0' });
 await client.lookupBatch(['66.249.66.1', '45.83.91.1'], { userAgents: { '66.249.66.1': 'Googlebot/2.1' } });
 ```
 
-The empty string sends none, and `userAgent` is absent on an answer to a lookup that sent none, on Unlimited and on a private address, which is answered locally. A batch's `userAgents` is keyed by each address as you list it. The cache keeps an address's answer apart for each agent, so the same address with another agent is another request.
+The empty string sends none, and `userAgent` is absent on an answer to a lookup that sent none, on the basics and on a private address, which is answered locally. A batch's `userAgents` is keyed by each address as you list it. The cache keeps an address's answer apart for each agent, so the same address with another agent is another request.
 
 ### Your plan and usage
 
@@ -92,7 +93,7 @@ console.log(ent.usage.requests);    // 580
 console.log(ent.usage.window_end);  // when the allowance resets
 ```
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period; it is the same number a lookup is gated on. `hard_limit` is null on an uncapped plan, which is not the same as zero.
+Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and against the UTC day on the free plan; it is the same number a lookup is gated on. `hard_limit` is null on an uncapped plan, which is not the same as zero.
 
 ### Batch lookup
 
@@ -184,7 +185,7 @@ try {
 
 `kind` is one of `bad_request`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exceeded`, `server_error` or `network`. The message is the API's own: a sentence from a lookup, and from a database call its result code, such as `NOT_LICENSED` or `LICENSE_EXPIRED`.
 
-`rate_limited` is a 429 that carries `Retry-After`, and the library retries it for you. `quota_exceeded` is a 429 without one, which it never retries. The API itself always sends `Retry-After` with a 429, so that one comes from something in between, such as a proxy; a paid key past its overage cap gets `capReached` instead. The database calls have no quota, so only a lookup answers `quota_exceeded`.
+`rate_limited` is a 429 that carries `Retry-After`, and the library retries it for you. `quota_exceeded` is a 429 without one, which it never retries: a lookup without a key past its address's allowance for the UTC day, whose message says where a free key is made, or something in between, such as a proxy. A paid key past its overage cap gets `capReached` instead. The database calls have no quota, so only a lookup answers `quota_exceeded`.
 
 A failure part way through a transfer is rethrown as it arrived rather than wrapped: a reset socket and a full disk are different problems, and only one of them is ours.
 
@@ -346,12 +347,13 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-Unlimited leaves out `isVpn`, `isHosting`, `isCdn`, the four proxy flags, `isBot`, `isCarrier`, `isSatellite` and the five service flags, the detail behind them, `userAgent`, and the paid members inside `location`, `asn`, `company` and `abuse`, such as `location.city`; a free-plan key's answer carries `trialExpired`, true once its trial is spent. A paid key's carries `capReached`, true once its organization's overage cap is reached, when the answer has Unlimited's fields and isn't billed. A field your key does not include is `undefined`, which means "not in your plan" rather than "checked, and no". The exceptions are `isCarrier`, `isSatellite` and the five service flags, which stay typed `boolean` until the next major: an answer without one reads `false`, and `result.raw` has the member only when the API sent it.
+The basics, what a lookup answers without a key, leave out `isVpn`, `isHosting`, `isCdn`, the four proxy flags, `isBot`, `isCarrier`, `isSatellite` and the five service flags, the detail behind them, `userAgent`, `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location.city`; a free key's answer carries `trialExpired`, true once its organization's full answers for the UTC day are used and the answer has the basics. A paid key's carries `capReached`, true once its organization's overage cap is reached, when the answer has the basics and isn't billed. A field your key does not include is `undefined`, which means "not in your plan" rather than "checked, and no". The exceptions are `isCarrier`, `isSatellite`, the five service flags, `company` and `abuse`, which stay typed as they were until the next major: a flag the answer lacks reads `false`, `company` reads `{ name: '', domain: '' }` and `abuse` `{ email: '' }`, and `result.raw` has the member only when the API sent it.
 
 ```js
 result.isVpn ?? false            // when you only want the flag
-result.isVpn === undefined       // on Unlimited: not in your plan
-result.trialExpired === true     // a free-plan key's trial is spent
+result.isVpn === undefined       // on the basics: not in your plan
+'company' in result.raw         // false when the API sent none
+result.trialExpired === true     // a free key's full answers for the day are used
 result.capReached === true       // a paid key is past its overage cap
 ```
 
