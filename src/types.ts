@@ -21,54 +21,18 @@ export type {
     Rwhois, SatelliteDetail, SmtpDetail, SshDetail, Standing, UserAgentVerdict, WebDetail, Whois,
 };
 
-// Members every answer carries that a type written out by hand before 2.16.0 lacks.
-// They stay optional in these types, so such code still compiles; the client
-// still refuses an answer without them.
-
-// The seven flags an answer once carried on every plan. `is_bot`, the eighth, was already optional.
-type HeldFlag = 'is_carrier' | 'is_satellite' | 'is_ssh' | 'is_smtp' | 'is_web' | 'is_dns_resolver'
-    | 'is_bittorrent';
-
-// The two objects a keyless answer no longer carries.
-type HeldObject = 'company' | 'abuse';
-
 /**
- * The wire's name for each flag a keyless answer no longer carries, by its `Result` name. Their public
- * types are held, so an absent one reads `false` until the next major; `raw` says which were sent.
+ * The network announcing an address. Every answer carries `country` and `rpki_status`, and they stay
+ * optional here so a value built by hand compiles. The spec makes `type` a paid plan's, so the basics lack it.
  */
-export const HELD_FLAGS: Readonly<Record<string, HeldFlag>> = {
-    isCarrier: 'is_carrier', isSatellite: 'is_satellite', isSsh: 'is_ssh', isSmtp: 'is_smtp', isWeb: 'is_web',
-    isDnsResolver: 'is_dns_resolver', isBittorrent: 'is_bittorrent',
-};
-
-/**
- * What an absent `company` or `abuse` reads as in a `Result`: the object with each member its type requires
- * empty, as a bogon's answer has them, a fresh one each time so no caller shares or alters another's.
- */
-const EMPTY_OBJECTS: Readonly<Record<HeldObject, () => Company | AbuseContact>> = {
-    company: () => ({ name: '', domain: '' }),
-    abuse: () => ({ email: '' }),
-};
-
-/** Every member of a `Result` whose public type is held, by the name the wire gives it. */
-export const HELD_MEMBERS: Readonly<Record<string, string>> = {
-    ...HELD_FLAGS, ...Object.fromEntries(Object.keys(EMPTY_OBJECTS).map((member) => [member, member])),
-};
-
-/**
- * The network announcing an address. Every answer carries `country` and `rpki_status`. The spec makes
- * `type` a paid plan's, so an answer may lack it, and it stays a string in this type until the next major.
- */
-export type Asn = Omit<WireAsn, 'type' | 'country' | 'rpki_status'> & Required<Pick<WireAsn, 'type'>>
-    & Partial<Pick<WireAsn, 'country' | 'rpki_status'>>;
+export type Asn = Omit<WireAsn, 'country' | 'rpki_status'> & Partial<Pick<WireAsn, 'country' | 'rpki_status'>>;
 
 /**
  * A lookup's answer as it came off the wire. `is_bot`, the seven flags from `is_carrier` to
- * `is_bittorrent`, `company` and `abuse` are on a paid plan or a free key's full answers: the basics lack
- * all ten, though the seven flags and the two objects stay present in this type until the next major.
+ * `is_bittorrent`, `company` and `abuse` are on a paid plan or a free key's full answers: the basics lack all
+ * ten.
  */
-export type LookupResponse = Omit<WireLookupResponse, 'asn' | 'is_bot' | HeldFlag | HeldObject> & { asn: Asn }
-    & Partial<Pick<WireLookupResponse, 'is_bot'>> & Required<Pick<WireLookupResponse, HeldFlag | HeldObject>>;
+export type LookupResponse = Omit<WireLookupResponse, 'asn'> & { asn: Asn };
 
 /** An address the domain resolves to, and the network announcing it. */
 export type DomainHost = Omit<WireDomainHost, 'asn'> & { asn: Asn };
@@ -92,11 +56,10 @@ export const LICENSE_TYPES: readonly NonNullable<LicenseType>[] = [
 /**
  * What a lookup answers about one address.
  *
- * An **optional** member is one your plan does not include. It never means "we
- * could not check", so `undefined` and `false` are genuinely different answers:
- * `undefined` is "not in your plan", `false` is "checked, and no". Use
- * `?? false` when you only care whether the address is flagged. The same holds
- * inside `location`, `asn`, `company` and `abuse`, whose paid members are
+ * An **optional** member is one your plan does not include, or an answer with the basics leaves out. It
+ * never means "we could not check", so `undefined` and `false` are genuinely different answers: `undefined`
+ * is "not in this answer", `false` is "checked, and no". Use `?? false` when you only care whether the
+ * address is flagged. The same holds inside `location`, `asn`, `company` and `abuse`, whose paid members are
  * absent from the basics, `company` and `abuse` themselves included.
  *
  * A detail object that is present but empty (`{}`, and Web IP's `[]`) means the
@@ -121,17 +84,16 @@ export interface Result {
     /**
      * `isCarrier` to `isBittorrent` are the flags of Carrier IP, Satellite IP, SSH IP, SMTP IP, Web IP, DNS
      * Resolver IP and BitTorrent IP, on a paid plan or a free key's full answers. The basics do not send
-     * them, and they read `false` there so code written when they did keeps working; they become optional
-     * at the next major. `raw` has a member only when the API sent it, and a `blockCondition` on one an
-     * answer lacks is reported as a plan gap.
+     * them, and they read `undefined` there. `raw` has a member only when the API sent it, and a
+     * `blockCondition` on one an answer lacks is reported as a plan gap.
      */
-    isCarrier: boolean;
-    isSatellite: boolean;
-    isSsh: boolean;
-    isSmtp: boolean;
-    isWeb: boolean;
-    isDnsResolver: boolean;
-    isBittorrent: boolean;
+    isCarrier?: boolean;
+    isSatellite?: boolean;
+    isSsh?: boolean;
+    isSmtp?: boolean;
+    isWeb?: boolean;
+    isDnsResolver?: boolean;
+    isBittorrent?: boolean;
     /**
      * In Bot IP: an automated client's address, such as a search engine's or an AI
      * company's crawler; `bot` says whose. On a paid plan or a free key's full answers, so it is
@@ -139,14 +101,9 @@ export interface Result {
      */
     isBot?: boolean;
     /**
-     * On answers to a key on the free plan only: `false` while the organization's full answers
-     * for the UTC day last, `true` once they are used and the answer has the basics.
-     */
-    trialExpired?: boolean;
-    /**
-     * On answers to a key on a paid plan only: `false` while the answer has every
-     * field, `true` once the organization's overage cap is reached and the answer
-     * has the basics. Lookups answered past the cap are not billed.
+     * On every answer to a key: `false` while the answer has every field, `true` on an answer with the
+     * basics, once the organization's allowance is used. A `true` answer is never returned: the call raises
+     * `quota_exceeded` and carries it as `result`.
      */
     capReached?: boolean;
 
@@ -176,18 +133,14 @@ export interface Result {
     asn: Asn;
     /**
      * Who uses the address. On a paid plan or a free key's full answers: the basics lack it, and it reads
-     * `{ name: '', domain: '' }` there so code written when every answer had it keeps working; it becomes
-     * optional at the next major. `raw` has it only when the API sent it, and a `blockCondition` naming a
-     * member of it is reported as a plan gap, as `company`, when the answer lacks it.
+     * `undefined` there. `raw` has it only when the API sent it, and a `blockCondition` naming a member of it
+     * is reported as a plan gap, as `company`, when the answer lacks it.
      */
-    company: Company;
+    company?: Company;
     /** The name the address's reverse DNS (PTR) record points to, empty when it has none. */
     hostname: string;
-    /**
-     * Where to report abuse. On a paid plan or a free key's full answers, held like `company`: it reads
-     * `{ email: '' }` when the answer lacks it.
-     */
-    abuse: AbuseContact;
+    /** Where to report abuse. On a paid plan or a free key's full answers, `undefined` on the basics. */
+    abuse?: AbuseContact;
     whois?: Whois;
     rwhois?: Rwhois;
     hostedDomains?: HostedDomains;
@@ -223,7 +176,7 @@ export interface AsnResult {
     numDownstreams?: number;
     downstreams?: number[];
     hostedDomains?: AsnHostedDomains;
-    trialExpired?: boolean;
+    /** `true` only on an answer the call raised as `quota_exceeded`, carrying it as `result`. */
     capReached?: boolean;
     /** The response exactly as it came off the wire, with its original names. */
     raw: AsnLookupResponse;
@@ -253,7 +206,7 @@ export interface DomainResult {
     redirects?: DomainRedirects;
     /** The registered domains whose home page links to it. */
     backlinks?: DomainBacklinks;
-    trialExpired?: boolean;
+    /** `true` only on an answer the call raised as `quota_exceeded`, carrying it as `result`. */
     capReached?: boolean;
     /** The response exactly as it came off the wire, with its original names. */
     raw: DomainLookupResponse;
@@ -268,8 +221,8 @@ const RESULT_NAMES: Record<keyof LookupResponse, Exclude<keyof Result, 'raw'>> =
     is_resproxy: 'isResproxy', is_dcproxy: 'isDcproxy', is_mobproxy: 'isMobproxy', is_pubproxy: 'isPubproxy',
     is_hosting: 'isHosting', is_cdn: 'isCdn', is_anycast: 'isAnycast', is_carrier: 'isCarrier',
     is_satellite: 'isSatellite', is_ssh: 'isSsh', is_smtp: 'isSmtp', is_web: 'isWeb',
-    is_dns_resolver: 'isDnsResolver', is_bittorrent: 'isBittorrent', is_bot: 'isBot', trial_expired: 'trialExpired',
-    cap_reached: 'capReached', bot: 'bot', user_agent: 'userAgent',
+    is_dns_resolver: 'isDnsResolver', is_bittorrent: 'isBittorrent', is_bot: 'isBot', cap_reached: 'capReached',
+    bot: 'bot', user_agent: 'userAgent',
     vpn: 'vpn', tor: 'tor', relay: 'relay', resproxy: 'resproxy', dcproxy: 'dcproxy', mobproxy: 'mobproxy',
     pubproxy: 'pubproxy', hosting: 'hosting', cdn: 'cdn', carrier: 'carrier', satellite: 'satellite', ssh: 'ssh',
     smtp: 'smtp', web: 'web', dns_resolver: 'dnsResolver', bittorrent: 'bittorrent', location: 'location',
@@ -283,29 +236,18 @@ const ASN_RESULT_NAMES: Record<keyof AsnLookupResponse, Exclude<keyof AsnResult,
     rpki_valid: 'rpkiValid', rpki_invalid: 'rpkiInvalid', rpki_not_found: 'rpkiNotFound', whois: 'whois',
     prefixes: 'prefixes', rank: 'rank', tier1: 'tier1', num_upstreams: 'numUpstreams', upstreams: 'upstreams',
     num_peers: 'numPeers', peers: 'peers', num_downstreams: 'numDownstreams', downstreams: 'downstreams',
-    hosted_domains: 'hostedDomains', trial_expired: 'trialExpired', cap_reached: 'capReached',
+    hosted_domains: 'hostedDomains', cap_reached: 'capReached',
 };
 
 const DOMAIN_RESULT_NAMES: Record<keyof DomainLookupResponse, Exclude<keyof DomainResult, 'raw'>> = {
     domain: 'domain', is_registered: 'isRegistered', is_disposable: 'isDisposable', has_a: 'hasA',
     has_aaaa: 'hasAaaa', has_mx: 'hasMx', has_ns: 'hasNs', has_cname: 'hasCname', dns: 'dns',
     ip_ranges: 'ipRanges', disposable: 'disposable', hosting: 'hosting', cohosted_domains: 'cohostedDomains',
-    web: 'web', redirects: 'redirects', backlinks: 'backlinks', trial_expired: 'trialExpired',
-    cap_reached: 'capReached',
+    web: 'web', redirects: 'redirects', backlinks: 'backlinks', cap_reached: 'capReached',
 };
 
 export function toResult(body: LookupResponse): Result {
-    const result = renamed<LookupResponse, Result>(body, RESULT_NAMES);
-    const held = result as unknown as Record<string, unknown>;
-    // Held at their public type: an answer without one reads as the type's empty value, false for a flag,
-    // as the basics did before they lacked it.
-    for (const member of Object.keys(HELD_FLAGS)) {
-        held[member] ??= false;
-    }
-    for (const [member, empty] of Object.entries(EMPTY_OBJECTS)) {
-        held[member] ??= empty();
-    }
-    return result;
+    return renamed<LookupResponse, Result>(body, RESULT_NAMES);
 }
 
 export function toAsnResult(body: AsnLookupResponse): AsnResult {

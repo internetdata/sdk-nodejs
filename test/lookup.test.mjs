@@ -697,13 +697,18 @@ test('an address named like a member of every object reads its own entry', async
     assert.equal(c.calls.length, 1);
 });
 
-// Every shape the corpus serves is readable, and the readable ones come back whole.
+// Every shape the corpus serves is readable, and the readable ones come back whole: a capped one as the
+// `result` of the error its call raises.
 test('a readable answer still comes back', async () => {
     for (const c of data.lookup) {
         const call = { lookup: (x) => x.lookup(c.target), lookupAsn: (x) => x.lookupAsn(c.target),
             lookupDomain: (x) => x.lookupDomain(c.target) }[c.call];
         const raw = rawClient(body(JSON.stringify(c.body)));
-        assert.deepEqual((await call(raw.client)).raw, c.body, c.name);
+        const failed = (err) => err.result;
+        const answer = c.expect.raises === undefined
+            ? await call(raw.client)
+            : await call(raw.client).then(() => assert.fail(`${c.name}: a capped answer must raise`), failed);
+        assert.deepEqual(answer.raw, c.body, c.name);
         assert.equal(raw.calls.length, 1, c.name);
     }
     // A detail object requires no member: `{}` under a false flag, and whatever it carries.
@@ -741,8 +746,7 @@ test('a paid domain answer carries its hosting, home page and linking domains; a
     }
 });
 
-// The paid plan's flags a keyless answer lacks since 2026-11-26. Seven are held at a boolean in `Result`;
-// `isBot` was already optional there.
+// The paid plan's flags a keyless answer lacks since 2026-11-26, seven of them and `is_bot`.
 const HELD = [
     'is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent',
 ];
@@ -798,7 +802,6 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'a whois asn of "1"': [look, { ...lookup, whois: { ...lookup.whois, asn: '1' } }],
         'rwhois as {}': [look, { ...lookup, rwhois: {} }],
         'hosted_domains total of 1.5': [look, { ...lookup, hosted_domains: { total: 1.5 } }],
-        'trial_expired as 0': [look, { ...lookup, trial_expired: 0 }],
         'cap_reached as "true"': [look, { ...lookup, cap_reached: 'true' }],
         'myIp with is_web as 0': [(c) => c.myIp(), { ...lookup, is_web: 0 }],
         'num_ips of "1"': [asn, { ...ASN_PAID, num_ips: '1' }],
@@ -884,9 +887,8 @@ test('a member of the wrong type is a retried server_error carrying its status',
     assert.equal(c.calls.length, 1);
 });
 
-// The basics lack the eight flags, `company` and `abuse`, and may lack `asn.type`. They read, a lookup and a
-// batch entry alike: the seven booleans read false, `company` and `abuse` an object of empty members, `isBot`
-// is undefined, and `raw` is what the API sent.
+// The basics lack the eight flags, `company` and `abuse`, and may lack `asn.type`. Each reads absent, a lookup
+// and a batch entry alike, never false or empty, and `raw` is what the API sent.
 const camelOf = (name) => name.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
 function leanAnswer(flags, withType) {
@@ -896,7 +898,9 @@ function leanAnswer(flags, withType) {
     }
     delete answer.company;
     delete answer.abuse;
-    if (!withType) {
+    if (withType) {
+        answer.asn.type = 'hosting';
+    } else {
         delete answer.asn.type;
     }
     return Object.assign(answer, flags);
@@ -913,16 +917,16 @@ test('an answer without the paid plan flags or asn.type is read, as a lookup and
         const answer = leanAnswer({}, withType);
         for (const result of await readTwice(answer)) {
             assert.deepEqual(result.raw, answer);
-            for (const flag of HELD) {
-                assert.equal(result[camelOf(flag)], false, flag);
+            for (const flag of PAID_FLAGS) {
+                assert.equal(camelOf(flag) in result, false, flag);
                 assert.equal(flag in result.raw, false, flag);
             }
-            assert.equal('isBot' in result, false);
-            assert.deepEqual(result.company, { name: '', domain: '' });
-            assert.deepEqual(result.abuse, { email: '' });
-            assert.equal('company' in result.raw, false);
-            assert.equal('abuse' in result.raw, false);
+            for (const member of ['company', 'abuse']) {
+                assert.equal(member in result, false, member);
+                assert.equal(member in result.raw, false, member);
+            }
             assert.equal(result.isAnycast, FREE.is_anycast);
+            assert.equal('type' in result.asn, withType);
             assert.equal(result.asn.type, answer.asn.type);
         }
     }
@@ -941,8 +945,8 @@ test('a flag the answer carries reads as sent, true or false', async () => {
 });
 
 // A company or an abuse the answer carries reads as sent, its required members alone included; one it lacks
-// is a fresh empty object each time, so altering a result never alters another.
-test('a company or an abuse the answer carries reads as sent, and an absent one is its own empty object', async () => {
+// is absent, while the other of the two still reads.
+test('a company or an abuse the answer carries reads as sent, and an absent one is absent', async () => {
     for (const [company, abuse] of [
         [{ name: 'M247', domain: 'm247.ro' }, { email: 'abuse@m247.ro' }],
         [{ name: '', domain: '' }, { email: '' }],
@@ -957,17 +961,18 @@ test('a company or an abuse the answer carries reads as sent, and an absent one 
         }
     }
     const half = { ...leanAnswer({}, true), company: { name: 'M247', domain: 'm247.ro' } };
-    const [one] = await readTwice(half);
-    assert.deepEqual(one.abuse, { email: '' });
-    assert.equal('abuse' in one.raw, false);
-
-    const lean = leanAnswer({}, true);
-    const [first, second] = [await readTwice(lean), await readTwice(lean)].map(([result]) => result);
-    first.company.name = 'altered';
-    first.abuse.email = 'altered';
-    assert.deepEqual(second.company, { name: '', domain: '' });
-    assert.deepEqual(second.abuse, { email: '' });
-    assert.equal(first.company === second.company, false);
+    for (const result of await readTwice(half)) {
+        assert.deepEqual(result.company, half.company);
+        assert.equal(result.abuse, undefined);
+        assert.equal('abuse' in result, false);
+        assert.equal('abuse' in result.raw, false);
+    }
+    const noCompany = { ...leanAnswer({}, true), abuse: { email: 'abuse@m247.ro' } };
+    for (const result of await readTwice(noCompany)) {
+        assert.equal(result.company, undefined);
+        assert.equal('company' in result, false);
+        assert.deepEqual(result.abuse, noCompany.abuse);
+    }
 });
 
 // A domain lookup's hosting rows carry the same network, so one without `type` reads too.

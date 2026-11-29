@@ -6,6 +6,9 @@
  * `Retry-After`; retrying works. A spent quota carries no such header and
  * retrying will not help until the window rolls over or the limit is raised.
  * The header is the only thing that distinguishes them.
+ *
+ * A third `quota_exceeded` has status 200: an answer with the basics because the
+ * organization's lookups with every field are used up, raised with the answer as `result`.
  */
 export type ErrorKind =
     | 'bad_request'
@@ -16,23 +19,53 @@ export type ErrorKind =
     | 'server_error'
     | 'network';
 
-export class InternetDataError extends Error {
+/**
+ * The message of the `quota_exceeded` a capped answer raises: no figure and no plan, since the same
+ * words serve a free key's day and a paid key's cap.
+ */
+export const CAPPED_MESSAGE =
+    'this organization\'s lookups with every field are used up; this answer has the basics';
+
+/**
+ * What every failed call raises, and what a failed batch entry holds. `R` is the answer a capped call
+ * carries as `result`: a `Result` for a lookup and a batch entry, an `AsnResult` for `lookupAsn`.
+ */
+export class InternetDataError<R = unknown> extends Error {
     readonly kind: ErrorKind;
     readonly status?: number;
     readonly retryAfterSeconds?: number;
+    /**
+     * The answer, with the basics, of a `quota_exceeded` raised because the organization's lookups with
+     * every field are used up (`kind` `quota_exceeded`, `status` 200). Absent on every other error.
+     */
+    readonly result?: R;
 
-    constructor(kind: ErrorKind, message: string, status?: number, retryAfterSeconds?: number) {
+    constructor(kind: ErrorKind, message: string, status?: number, retryAfterSeconds?: number, result?: R) {
         super(message);
         this.name = 'InternetDataError';
         this.kind = kind;
         this.status = status;
         this.retryAfterSeconds = retryAfterSeconds;
+        this.result = result;
     }
 
     /** Whether retrying this exact request could succeed. */
     get retryable(): boolean {
         return this.kind === 'rate_limited' || this.kind === 'server_error' || this.kind === 'network';
     }
+}
+
+/** The `quota_exceeded` a capped answer raises, carrying the answer. */
+export function cappedError<R extends { capReached?: boolean }>(result: R): InternetDataError<R> {
+    return new InternetDataError('quota_exceeded', CAPPED_MESSAGE, 200, undefined, result);
+}
+
+/** The answer itself unless it is a capped one, which raises. */
+export function unlessCapped<R extends { capReached?: boolean }>(result: R): R {
+    if (result.capReached === true) {
+        throw cappedError(result);
+    }
+    return result;
 }
 
 /**

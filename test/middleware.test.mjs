@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 
 import { InternetData, InternetDataError } from '../dist/index.js';
 import {
@@ -76,13 +76,13 @@ test('an isBot condition blocks a bot and passes anything else', async () => {
     assert.deepEqual(missingMembers({ isBot: true }, bogon), []);
 });
 
-// `company` and `abuse` read as an object of empty members when the answer lacks them, so presence is the
-// wire's: a term on either is reported by the object's name, whatever it names inside, and never matches,
-// an empty value included. A member of either that the answer carries is judged as before.
+// `company` and `abuse` are absent when the answer lacks them: a term on either is reported by the object's
+// name, whatever it names inside, and never matches, an empty value included. A member of either that the
+// answer carries is judged as before.
 test('a term inside a company or an abuse the answer lacks is reported as the object and never matches', async () => {
     const lacking = await clientServing(FREE).lookup(FREE.ip);
-    assert.deepEqual(lacking.company, { name: '', domain: '' });
-    assert.deepEqual(lacking.abuse, { email: '' });
+    assert.equal('company' in lacking, false);
+    assert.equal('abuse' in lacking, false);
     for (const [condition, missing] of [
         [{ company: { name: 'M247' } }, ['company']],
         [{ company: { name: '' } }, ['company']],
@@ -371,4 +371,70 @@ test('a timeout is an InternetDataError, not a raw AbortError', async () => {
         () => hung.lookup(PUBLIC_IP, { timeoutMs: 80 }),
         (err) => err instanceof InternetDataError && err.kind === 'network' && err.retryable,
     );
+});
+
+// A capped lookup is a failed one: nothing attached, open unless failClosed, and one error-level log naming
+// quota_exceeded a minute however many requests fail open.
+test('a capped answer fails open with nothing attached, refuses under failClosed, and logs once a minute', async (t) => {
+    const c = data.middleware.capped;
+    t.after(() => mock.timers.reset());
+    mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+    const logs = [];
+    const open = createCore({
+        client: clientServing(c.body), blockCondition: { isVpn: true }, onError: (m) => logs.push(m),
+    }, defaultIpSelector);
+
+    for (let i = 0; i < 25; i++) {
+        const out = await open.evaluate(req());
+        assert.equal(out.blocked, false);
+        assert.equal(out.result, undefined);
+        assert.equal(out.error.kind, 'quota_exceeded');
+        assert.equal(out.error.result.capReached, true);
+    }
+    assert.equal(logs.length, 1, 'one log however many requests fail open');
+    assert.match(logs[0], /quota_exceeded/);
+
+    mock.timers.tick(c.expect.log.atMostPerSeconds * 1000 - 1);
+    await open.evaluate(req());
+    assert.equal(logs.length, 1);
+    mock.timers.tick(1);
+    await open.evaluate(req());
+    await open.evaluate(req());
+    assert.equal(logs.length, 2, 'a second log once the minute is out');
+
+    const closed = createCore({
+        client: clientServing(c.body), blockCondition: { isVpn: true }, failClosed: true, onError: () => {},
+    }, defaultIpSelector);
+    const refused = await closed.evaluate(req());
+    assert.equal(refused.blocked, true);
+    assert.equal(refused.result, undefined);
+});
+
+test('a capped answer logs at error level by default, once per middleware', async (t) => {
+    const c = data.middleware.capped;
+    const logged = t.mock.method(console, 'error', () => {});
+    const warned = t.mock.method(console, 'warn', () => {});
+    const one = createCore({ client: clientServing(c.body) }, defaultIpSelector);
+    const other = createCore({ client: clientServing(c.body) }, defaultIpSelector);
+
+    await one.evaluate(req());
+    await one.evaluate(req());
+    await other.evaluate(req());
+
+    assert.equal(logged.mock.callCount(), 2, 'each middleware logs for itself');
+    assert.match(String(logged.mock.calls[0].arguments[0]), /quota_exceeded/);
+    assert.equal(warned.mock.callCount(), 0);
+});
+
+test('only a capped answer is logged: a keyless day spent and a rate limit are not', async () => {
+    const logs = [];
+    for (const [status, headers] of [[429, {}], [429, { 'retry-after': '30' }], [500, {}]]) {
+        const failing = new InternetData({
+            retries: 0, cache: false,
+            fetch: async () => new Response(JSON.stringify({ error: 'no' }), { status: status, headers: headers }),
+        });
+        const core = createCore({ client: failing, onError: (m) => logs.push(m) }, defaultIpSelector);
+        assert.equal((await core.evaluate(req())).blocked, false);
+    }
+    assert.deepEqual(logs, []);
 });

@@ -121,6 +121,12 @@ export interface MiddlewareOptions<Req> {
     skip?: (request: Req) => boolean;
     /** Where warnings go. Defaults to `console.warn`. */
     onWarn?: (message: string) => void;
+    /**
+     * Where error-level logs go. Defaults to `console.error`. A lookup answered with the basics because
+     * your organization's lookups with every field are used up raises `quota_exceeded`, a failed lookup
+     * that fails open with nothing attached: it is logged here, once a minute at most.
+     */
+    onError?: (message: string) => void;
 }
 
 export interface Core<Req> {
@@ -168,6 +174,7 @@ export function createCore<Req>(
         retries: options.retries ?? 0,
     };
     const warn = onceEach(options.onWarn ?? ((message) => console.warn(message)));
+    const logCapped = oncePerMinute(options.onError ?? ((message) => console.error(message)));
     const agents = allowBots ? crawlerAgents() : undefined;
 
     return {
@@ -198,6 +205,10 @@ export function createCore<Req>(
             try {
                 result = await client.lookup(ip, agent === undefined ? lookupOptions : { ...lookupOptions, userAgent: agent });
             } catch (err) {
+                if (err instanceof InternetDataError && err.kind === 'quota_exceeded' && err.result) {
+                    logCapped(`[internetdata] a lookup raised quota_exceeded: ${err.message}. Requests fail `
+                        + 'open, with nothing attached, until the allowance is raised or the day rolls over.');
+                }
                 return {
                     ip: ip,
                     error: err instanceof InternetDataError
@@ -343,6 +354,21 @@ function report(action: MissingFieldAction, warn: (message: string) => void, mes
     }
     warn(message);
 }
+
+// A capped lookup repeats on every request until the allowance returns, so the log says so once a minute.
+function oncePerMinute(sink: (message: string) => void): (message: string) => void {
+    let last = -Infinity;
+    return (message) => {
+        const now = Date.now();
+        if (now - last < CAPPED_LOG_INTERVAL_MS) {
+            return;
+        }
+        last = now;
+        sink(message);
+    };
+}
+
+const CAPPED_LOG_INTERVAL_MS = 60_000;
 
 // A misconfiguration is the same on every request, so saying so once is a
 // warning and saying so a million times is an outage of its own.

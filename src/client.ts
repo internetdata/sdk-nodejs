@@ -18,7 +18,7 @@ import type {
 
 import { bogonResult, isAddress, isBogon, unmapped } from './bogon.js';
 import { loadNodeBuiltin } from './builtin.js';
-import { errorFromEntry, errorFromResponse, InternetDataError } from './errors.js';
+import { cappedError, errorFromEntry, errorFromResponse, InternetDataError, unlessCapped } from './errors.js';
 import { OauthApi } from './oauth.js';
 import {
     isAsnLookup, isBatch, isBatchError, isChecksumsResponse, isDatabaseList, isDatabaseMetadata,
@@ -55,7 +55,7 @@ export interface CacheOptions {
     max?: number;
     /**
      * How long an answer stays fresh, in whole milliseconds from 1. Default 1 hour.
-     * An answer marked `trialExpired` or `capReached` stays a minute at most.
+     * An answer marked `capReached` stays a minute at most, and each call it answers raises again.
      */
     ttlMs?: number;
 }
@@ -100,7 +100,7 @@ export interface Options {
      * Your API key. Without one a lookup answers the basics, up to a day's
      * allowance for the source address, and no `Authorization` header is sent
      * at all; a free key answers every field on its organization's first
-     * lookups each UTC day, then the basics. The
+     * lookups each UTC day, then each answer raises `quota_exceeded`. The
      * database calls need a key carrying the `db.download` scope. A batch needs
      * a key on a paid plan.
      */
@@ -261,6 +261,10 @@ export class InternetData {
      * `userAgent`. Anything that is not an IP address is refused as
      * `bad_request` before it is sent: an AS is `lookupAsn`'s, and a domain
      * `lookupDomain`'s.
+     *
+     * An answer with the basics, because the key's organization has used up its lookups with every
+     * field, raises `quota_exceeded` (status 200, never retried) with the answer as the error's `result`,
+     * cached or not. A bogon and a call without a key never raise it.
      */
     async lookup(ip: string, options: LookupOptions = {}): Promise<Result> {
         // First, or a bogon and a cached address would answer any value.
@@ -278,11 +282,12 @@ export class InternetData {
             return bogonResult(addr);
         }
         if (this.cache === null) {
-            return this.serve(addr, agent, options);
+            return unlessCapped(await this.serve(addr, agent, options));
         }
-        return (await this.cache.fetch(cacheKey(addr, agent), {
+        // Cached as it came, so a capped answer raises on every hit until its minute is out.
+        return unlessCapped((await this.cache.fetch(cacheKey(addr, agent), {
             context: () => this.serve(addr, agent, options),
-        }))!;
+        }))!);
     }
 
     private async serve(ip: string, agent: string | undefined, options: CallOptions): Promise<Result> {
@@ -306,18 +311,18 @@ export class InternetData {
      * Deliberately NOT cached. The cache is keyed by address, and which
      * address this is IS the question: a machine that moves between networks
      * would otherwise be told where it used to be. `userAgent` is sent as
-     * `lookup` sends it.
+     * `lookup` sends it. A capped answer raises as `lookup`'s does.
      */
     async myIp(options: LookupOptions = {}): Promise<Result> {
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
         const retries = checkRetries(options.retries) ?? this.retries;
         const agent = checkUserAgent(options.userAgent);
-        return withRetry(retries, async () => {
+        return unlessCapped(await withRetry(retries, async () => {
             const res = await deadline(timeoutMs, (signal) => lookupMyIp({
                 client: this.client, signal: signal, ...agentQuery(agent),
             }));
             return toResult(readable<LookupResponse>(res, isLookup));
-        });
+        }));
     }
 
     /**
@@ -326,16 +331,16 @@ export class InternetData {
      * every prefix it announces.
      *
      * Sent as given and not cached. The API refuses a number it cannot read as
-     * `bad_request`.
+     * `bad_request`. A capped answer raises as `lookup`'s does, with an `AsnResult`.
      */
     async lookupAsn(asn: number, options: CallOptions = {}): Promise<AsnResult> {
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
-        return withRetry(checkRetries(options.retries) ?? this.retries, async () => {
+        return unlessCapped(await withRetry(checkRetries(options.retries) ?? this.retries, async () => {
             const res = await deadline(timeoutMs, (signal) => lookupAsn({
                 client: this.client, path: { asn: String(asn) }, signal: signal,
             }));
             return toAsnResult(readable<AsnLookupResponse>(res, isAsnLookup));
-        });
+        }));
     }
 
     /**
@@ -345,16 +350,16 @@ export class InternetData {
      * disposable email domain.
      *
      * Sent as given and not cached. The API refuses a name it cannot read as
-     * `bad_request`.
+     * `bad_request`. A capped answer raises as `lookup`'s does, with a `DomainResult`.
      */
     async lookupDomain(domain: string, options: CallOptions = {}): Promise<DomainResult> {
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
-        return withRetry(checkRetries(options.retries) ?? this.retries, async () => {
+        return unlessCapped(await withRetry(checkRetries(options.retries) ?? this.retries, async () => {
             const res = await deadline(timeoutMs, (signal) => lookupDomain({
                 client: this.client, path: { domain: domain }, signal: signal,
             }));
             return toDomainResult(readable<DomainLookupResponse>(res, isDomainLookup));
-        });
+        }));
     }
 
     /**
@@ -408,11 +413,14 @@ export class InternetData {
      * more a `bad_request` (HTTP 402). A request of one address is answered as
      * its lookup would be. `userAgents` sends an address's `User-Agent` with it,
      * only from a chunk where an address carries one, and each answer is cached
-     * on its address and agent.
+     * on its address and agent. An entry answered with the basics, because the
+     * organization's lookups with every field are used up, is its own
+     * `quota_exceeded` carrying the answer as `result`, cached or not, and the
+     * batch still returns.
      */
     async lookupBatch(
         ips: Iterable<string>, options: BatchOptions = {},
-    ): Promise<Map<string, Result | InternetDataError>> {
+    ): Promise<Map<string, Result | InternetDataError<Result>>> {
         const concurrency = checkConcurrency(options.concurrency);
         checkTimeout(options.timeoutMs);
         checkRetries(options.retries);
@@ -481,8 +489,8 @@ export class InternetData {
         ]);
         // Reinstated in input order, under the addresses as passed: chunks
         // settle in completion order, and a caller iterating the map should see
-        // what they passed in.
-        return new Map(asked.map((ip) => [ip, out.get(unmapped(ip))!]));
+        // what they passed in. A capped answer, fresh or cached, is that entry's error.
+        return new Map(asked.map((ip) => [ip, entryOf(out.get(unmapped(ip))!)]));
     }
 
     // One POST /batch, mapped back onto the addresses it was asked about. A
@@ -625,6 +633,15 @@ function strictQuery(query: Record<string, unknown>): string {
 
 function strictEncode(value: string): string {
     return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+// An entry the batch returns: an answer with the basics is its own `quota_exceeded`, as a lookup raises it, and
+// every other error carries no answer.
+function entryOf(entry: Result | InternetDataError): Result | InternetDataError<Result> {
+    if (entry instanceof InternetDataError) {
+        return entry as InternetDataError<Result>;
+    }
+    return entry.capReached === true ? cappedError(entry) : entry;
 }
 
 function unreadableEntry(ip: string): InternetDataError {
@@ -946,11 +963,11 @@ function assertFormat(format: DatabaseFormat): void {
     );
 }
 
-// A reduced answer, a free key's basics or a reached cap's, ends with a paid plan or a
-// raised cap, so it stays a minute at most rather than the TTL. It is still
+// A capped answer, the basics of a key past its allowance, ends with a new UTC day, a paid plan
+// or a raised cap, so it stays a minute at most rather than the TTL. It is still
 // cached, or a busy process would send every repeat of an address to the API.
 function lifeMs(result: Result, ttlMs: number): number {
-    if (result.trialExpired === true || result.capReached === true) {
+    if (result.capReached === true) {
         return Math.min(ttlMs, REDUCED_TTL_MS);
     }
     return ttlMs;
