@@ -103,7 +103,7 @@ export interface Result {
     /**
      * On every answer to a key: `false` while the answer has every field, `true` on an answer with the
      * basics, once the organization's allowance is used. A `true` answer is never returned: the call raises
-     * `quota_exceeded` and carries it as `result`.
+     * `quota_exceeded` (a `CappedAnswerError`) and carries it as `result`.
      */
     capReached?: boolean;
 
@@ -176,7 +176,10 @@ export interface AsnResult {
     numDownstreams?: number;
     downstreams?: number[];
     hostedDomains?: AsnHostedDomains;
-    /** `true` only on an answer the call raised as `quota_exceeded`, carrying it as `result`. */
+    /**
+     * `true` only on an answer the call raised as `quota_exceeded` (a `CappedAnswerError`), carrying it as
+     * `result`.
+     */
     capReached?: boolean;
     /** The response exactly as it came off the wire, with its original names. */
     raw: AsnLookupResponse;
@@ -206,7 +209,10 @@ export interface DomainResult {
     redirects?: DomainRedirects;
     /** The registered domains whose home page links to it. */
     backlinks?: DomainBacklinks;
-    /** `true` only on an answer the call raised as `quota_exceeded`, carrying it as `result`. */
+    /**
+     * `true` only on an answer the call raised as `quota_exceeded` (a `CappedAnswerError`), carrying it as
+     * `result`.
+     */
     capReached?: boolean;
     /** The response exactly as it came off the wire, with its original names. */
     raw: DomainLookupResponse;

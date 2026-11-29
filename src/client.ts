@@ -263,8 +263,8 @@ export class InternetData {
      * `lookupDomain`'s.
      *
      * An answer with the basics, because the key's organization has used up its lookups with every
-     * field, raises `quota_exceeded` (status 200, never retried) with the answer as the error's `result`,
-     * cached or not. A bogon and a call without a key never raise it.
+     * field, raises a `CappedAnswerError`, kind `quota_exceeded` (status 200, never retried), with the
+     * answer as its `result`, cached or not. A bogon and a call without a key never raise it.
      */
     async lookup(ip: string, options: LookupOptions = {}): Promise<Result> {
         // First, or a bogon and a cached address would answer any value.
@@ -415,8 +415,8 @@ export class InternetData {
      * only from a chunk where an address carries one, and each answer is cached
      * on its address and agent. An entry answered with the basics, because the
      * organization's lookups with every field are used up, is its own
-     * `quota_exceeded` carrying the answer as `result`, cached or not, and the
-     * batch still returns.
+     * `quota_exceeded`, a `CappedAnswerError` carrying the answer as `result`,
+     * cached or not, and the batch still returns.
      */
     async lookupBatch(
         ips: Iterable<string>, options: BatchOptions = {},

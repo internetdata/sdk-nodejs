@@ -10,7 +10,7 @@ export type {
 } from './oauth.js';
 export { isBogon } from './bogon.js';
 export {
-    InternetDataError, OauthError, OauthAccessDeniedError, OauthExpiredTokenError,
+    InternetDataError, CappedAnswerError, OauthError, OauthAccessDeniedError, OauthExpiredTokenError,
 } from './errors.js';
 export type { ErrorKind } from './errors.js';
 export { DATABASE_FORMATS, LICENSE_TYPES, STANDINGS } from './types.js';

@@ -1,3 +1,5 @@
+import type { AsnResult, DomainResult, Result } from './types.js';
+
 /**
  * Why a request failed.
  *
@@ -55,9 +57,26 @@ export class InternetDataError<R = unknown> extends Error {
     }
 }
 
+/**
+ * An answer carrying `cap_reached` true: the key's organization has used its lookups with every field,
+ * and the answer has the basics only. `kind` is `quota_exceeded`, status 200, never retryable and never
+ * retried; `result` is the answer, always present, so a catch still has the basics. `R` is the call's
+ * answer: a `Result` from `lookup`, `myIp` and a batch entry, an `AsnResult` from `lookupAsn`, a
+ * `DomainResult` from `lookupDomain`. A batch entry's value is this error, as a failing address's is.
+ * No client option turns it off: catching it is the one way to carry on.
+ */
+export class CappedAnswerError<R = Result | AsnResult | DomainResult> extends InternetDataError<R> {
+    declare readonly result: R;
+
+    constructor(result: R) {
+        super('quota_exceeded', CAPPED_MESSAGE, 200, undefined, result);
+        this.name = 'CappedAnswerError';
+    }
+}
+
 /** The `quota_exceeded` a capped answer raises, carrying the answer. */
-export function cappedError<R extends { capReached?: boolean }>(result: R): InternetDataError<R> {
-    return new InternetDataError('quota_exceeded', CAPPED_MESSAGE, 200, undefined, result);
+export function cappedError<R extends { capReached?: boolean }>(result: R): CappedAnswerError<R> {
+    return new CappedAnswerError(result);
 }
 
 /** The answer itself unless it is a capped one, which raises. */

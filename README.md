@@ -189,10 +189,10 @@ try {
 
 ### A capped answer raises
 
-A key whose organization has used up its lookups with every field (a free key's full answers for the UTC day, a paid key's quota or overage cap) is still answered, with the basics and `cap_reached` true. The library does not let that run on unseen: the call raises `quota_exceeded` with status 200, never retried, and the answer is on the error as `result`. A paid key's lookups answered past its cap are not billed. No option turns it off; catch it to carry on:
+A key whose organization has used up its lookups with every field (a free key's full answers for the UTC day, a paid key's quota or overage cap) is still answered, with the basics and `cap_reached` true. The library does not let that run on unseen: the call raises a `CappedAnswerError`, an `InternetDataError` of kind `quota_exceeded` with status 200, never retried, and the answer is on the error as `result`, always present. A paid key's lookups answered past its cap are not billed. No option turns it off; catch it to carry on:
 
 ```js
-import { InternetData, InternetDataError } from '@internetdata/internetdata';
+import { CappedAnswerError, InternetData } from '@internetdata/internetdata';
 
 const client = new InternetData({ apiKey: process.env.INTERNETDATA_API_KEY });
 
@@ -200,7 +200,7 @@ try {
     const result = await client.lookup('146.70.116.130');
     console.log(result.isVpn);
 } catch (err) {
-    if (err instanceof InternetDataError && err.kind === 'quota_exceeded' && err.result !== undefined) {
+    if (err instanceof CappedAnswerError) {
         console.log(err.result.location.country);   // the basics, as the error's result
     } else {
         throw err;
@@ -208,7 +208,7 @@ try {
 }
 ```
 
-`lookup`, `myIp`, `lookupAsn` and `lookupDomain` raise it, as does each entry of a batch (its value is the error, and the batch still returns). A private address and a lookup without a key never raise it. Cached or not, each call a capped answer serves raises again. Raising the cap, upgrading or a new UTC day ends it.
+`lookup`, `myIp`, `lookupAsn` and `lookupDomain` raise it, its `result` the call's own answer, as does each entry of a batch (its value is the error, and the batch still returns). A `quota_exceeded` 429, a lookup without a key past its address's allowance, is no `CappedAnswerError` and carries no `result`. A private address and a lookup without a key never raise it. Cached or not, each call a capped answer serves raises again. Raising the cap, upgrading or a new UTC day ends it.
 
 A failure part way through a transfer is rethrown as it arrived rather than wrapped: a reset socket and a full disk are different problems, and only one of them is ours.
 
