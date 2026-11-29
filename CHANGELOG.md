@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.1.0 - 2026-11-29
+
+### Features
+
+- Export CappedAnswerError, the error a capped answer raises: an InternetDataError of kind quota_exceeded whose result is always present and typed as the call's answer, so a catch can name it ([`d60a582`](https://github.com/internetdata/sdk-nodejs/commit/d60a58238618746c626436395ba153aa76086ebd))
+
+### Fixes
+
+- Spec 2026.11.29: the account endpoints take an OAuth token, members typed ([`0c2d73d`](https://github.com/internetdata/sdk-nodejs/commit/0c2d73de1be9904fb1c65212d74fa5d7a0a3c737))
+
 ## 3.0.0 - 2026-11-29
 
 ### Breaking changes
