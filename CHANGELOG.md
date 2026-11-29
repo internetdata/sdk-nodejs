@@ -2,6 +2,23 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.0.0 - 2026-11-29
+
+### Breaking changes
+
+- A capped answer raises quota_exceeded, with the answer as its result: an answer with the basics because your organization's lookups with every field are used up now raises from lookup, myIp, lookupAsn, lookupDomain and each batch entry, cached or not, never retried, with no option to turn it off ([`da1454a`](https://github.com/internetdata/sdk-nodejs/commit/da1454a175233cb5cd8a4165154f1324aedcfa84))
+- trialExpired is removed from every answer: capReached alone marks a capped answer, and it stays cached a minute at most ([`da1454a`](https://github.com/internetdata/sdk-nodejs/commit/da1454a175233cb5cd8a4165154f1324aedcfa84))
+- The flags, company, abuse and asn.type an answer leaves out read undefined, never false or an empty object ([`da1454a`](https://github.com/internetdata/sdk-nodejs/commit/da1454a175233cb5cd8a4165154f1324aedcfa84))
+- Remove the deprecated DatasetFormat type and DATASET_FORMATS constant, which DatabaseFormat and DATABASE_FORMATS replaced ([`e5ffbbf`](https://github.com/internetdata/sdk-nodejs/commit/e5ffbbf4d8646be7844ee3a5446775ee1fd3c507))
+
+### Features
+
+- Middleware: a capped lookup fails open with nothing attached, refuses under failClosed, and logs at error level naming quota_exceeded once a minute at most, through the new onError option ([`da1454a`](https://github.com/internetdata/sdk-nodejs/commit/da1454a175233cb5cd8a4165154f1324aedcfa84))
+
+### Fixes
+
+- Spec 2026.11.29: cap_reached on every answer to a key, trial_expired gone ([`4be735f`](https://github.com/internetdata/sdk-nodejs/commit/4be735f1b2aa0550d65030fa6c64076c74983cf7))
+
 ## 2.21.0 - 2026-11-29
 
 ### Fixes
