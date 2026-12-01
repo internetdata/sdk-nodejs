@@ -208,7 +208,7 @@ try {
 }
 ```
 
-`lookup`, `myIp`, `lookupAsn` and `lookupDomain` raise it, its `result` the call's own answer, as does each entry of a batch (its value is the error, and the batch still returns). A `quota_exceeded` 429, a lookup without a key past its address's allowance, is no `CappedAnswerError` and carries no `result`. A private address and a lookup without a key never raise it. Cached or not, each call a capped answer serves raises again. Raising the cap, upgrading or a new UTC day ends it.
+`lookup`, `myIp`, `lookupAsn` and `lookupDomain` raise it, its `result` the call's own answer, as does each entry of a batch (its value is the error, and the batch still returns). A `quota_exceeded` 429, a lookup without a key past its address's allowance, is no `CappedAnswerError` and carries no `result`. A private address and a lookup without a key never raise it. Cached or not, each call a capped answer serves raises again. Raising the cap, upgrading or a new UTC day ends it. Its `name` is `CappedAnswerError` from 3.1.0 and was `InternetDataError` in 3.0.0, so check `kind === 'quota_exceeded'` or `instanceof` rather than `name`.
 
 A failure part way through a transfer is rethrown as it arrived rather than wrapped: a reset socket and a full disk are different problems, and only one of them is ours.
 
