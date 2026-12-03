@@ -222,6 +222,7 @@ test('a bogon is answered locally in the full paid shape', async () => {
             assert.deepEqual(r[o], want[o], `${o} must carry every key, empty`);
         }
         assert.equal(r.hostname, want.hostname);
+        assert.deepEqual(r.reverseIp, want.answer.reverse_ip);
         assert.deepEqual(r.hostedDomains, want.hostedDomains);
     }
     assert.equal(stub.calls.length, 0, 'a bogon must not reach the network');
@@ -599,9 +600,10 @@ const VISIBILITY_RULES = {
         // a listing is the server's answer for THIS key and nothing else can
         // stand in for it.
         const ID = /\b[a-z][a-z0-9_]*_(ip|asn|provider)(_v[0-9]+)?\b/g;
-        // Wire members, and no database: the download log's caller address, and
-        // whether a BitTorrent peer's node ID matches its address.
-        const MEMBERS = ['client_ip', 'id_matches_ip'];
+        // Wire members, and no database: the download log's caller address,
+        // whether a BitTorrent peer's node ID matches its address, and the
+        // reverse lookups' answers.
+        const MEMBERS = ['client_ip', 'id_matches_ip', 'reverse_ip', 'reverse_asn'];
         const dist = new URL('../dist/', import.meta.url);
         for (const name of readdirSync(dist).filter((f) => f.endsWith('.js'))) {
             const hits = (readFileSync(join(dist.pathname, name), 'utf8').match(ID) ?? [])

@@ -736,14 +736,42 @@ test('a paid domain answer carries its hosting, home page and linking domains; a
     const paid = await rawClient(body(JSON.stringify(DOMAIN_PAID))).client.lookupDomain('example.com');
     assert.deepEqual(paid.hosting, DOMAIN_PAID.hosting);
     assert.equal(paid.hosting[1].asn.prefix, '2001:db8::/32');
+    assert.deepEqual(paid.reverseIp, DOMAIN_PAID.reverse_ip);
     assert.deepEqual(paid.cohostedDomains, DOMAIN_PAID.cohosted_domains);
+    assert.deepEqual(paid.reverseNs, DOMAIN_PAID.reverse_ns);
+    assert.deepEqual(paid.reverseMx, DOMAIN_PAID.reverse_mx);
+    assert.deepEqual(paid.company, DOMAIN_PAID.company);
     assert.deepEqual(paid.web, DOMAIN_PAID.web);
     assert.deepEqual(paid.redirects, DOMAIN_PAID.redirects);
     assert.deepEqual(paid.backlinks, DOMAIN_PAID.backlinks);
     const free = await rawClient(body(JSON.stringify(DOMAIN))).client.lookupDomain('example.com');
-    for (const member of ['hosting', 'cohostedDomains', 'web', 'redirects', 'backlinks']) {
+    for (const member of ['hosting', 'reverseIp', 'cohostedDomains', 'reverseNs', 'reverseMx', 'company', 'web',
+        'redirects', 'backlinks']) {
         assert.equal(member in free, false, member);
     }
+});
+
+// The members that replace hosted_domains and cohosted_domains come back beside them, the old ones as before.
+test('a paid answer carries reverse IP and reverse ASN beside the deprecated hosted_domains', async () => {
+    const address = await rawClient(body(JSON.stringify({ ...PAID, ip: IP }))).client.lookup(IP);
+    assert.deepEqual(address.reverseIp, PAID.reverse_ip);
+    assert.equal(address.reverseIp.total, 23427);
+    assert.deepEqual(address.hostedDomains, PAID.hosted_domains);
+    const asn = await rawClient(body(JSON.stringify(ASN_PAID))).client.lookupAsn(9009);
+    assert.deepEqual(asn.reverseAsn, ASN_PAID.reverse_asn);
+    assert.equal(asn.reverseAsn.total, 51759);
+    assert.deepEqual(asn.hostedDomains, ASN_PAID.hosted_domains);
+    const free = await rawClient(body(JSON.stringify(ASN))).client.lookupAsn(9009);
+    assert.equal('reverseAsn' in free, false);
+    assert.equal('reverseIp' in await rawClient(body(JSON.stringify(served(IP)))).client.lookup(IP), false);
+});
+
+// The address a bogon is answered for carries the paid shape's empty reverse IP, as its deprecated twin.
+test('a bogon answer carries an empty reverse_ip', async () => {
+    const r = await rawClient(body('{}')).client.lookup('10.0.0.1');
+    assert.deepEqual(r.reverseIp, { total: 0, domains: [] });
+    assert.deepEqual(r.raw.reverse_ip, { total: 0, domains: [] });
+    assert.deepEqual(r.hostedDomains, { total: 0, domains: [] });
 });
 
 // The paid plan's flags a keyless answer lacks since 2026-11-26, seven of them and `is_bot`.
@@ -802,6 +830,10 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'a whois asn of "1"': [look, { ...lookup, whois: { ...lookup.whois, asn: '1' } }],
         'rwhois as {}': [look, { ...lookup, rwhois: {} }],
         'hosted_domains total of 1.5': [look, { ...lookup, hosted_domains: { total: 1.5 } }],
+        'reverse_ip total of 1.5': [look, { ...lookup, reverse_ip: { total: 1.5 } }],
+        'reverse_ip without total': [look, { ...lookup, reverse_ip: { domains: [] } }],
+        'reverse_ip domains of [1]': [look, { ...lookup, reverse_ip: { total: 1, domains: [1] } }],
+        'reverse_ip as "x"': [look, { ...lookup, reverse_ip: 'x' }],
         'cap_reached as "true"': [look, { ...lookup, cap_reached: 'true' }],
         'myIp with is_web as 0': [(c) => c.myIp(), { ...lookup, is_web: 0 }],
         'num_ips of "1"': [asn, { ...ASN_PAID, num_ips: '1' }],
@@ -812,6 +844,9 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'downstreams of [null]': [asn, { ...ASN_PAID, downstreams: [null] }],
         'an AS hosted_domains without total': [asn, { ...ASN_PAID, hosted_domains: { domains: [] } }],
         'AS hosted domains of [1]': [asn, { ...ASN_PAID, hosted_domains: { total: 1, domains: [1] } }],
+        'a reverse_asn without total': [asn, { ...ASN_PAID, reverse_asn: { domains: [] } }],
+        'a reverse_asn total of "1"': [asn, { ...ASN_PAID, reverse_asn: { total: '1', domains: [] } }],
+        'reverse_asn domains of [1]': [asn, { ...ASN_PAID, reverse_asn: { total: 1, domains: [1] } }],
         'an AS whois value of 1': [asn, { ...ASN_PAID, whois: { ...ASN_PAID.whois, country: 1 } }],
         'a prefix size of "1024"': [asn, { ...ASN_PAID, prefixes: [{ ...ASN_PAID.prefixes[0], size: '1024' }] }],
         'other_origins of ["1"]': [asn, {
@@ -845,6 +880,25 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'cohosted domains of [1]': [domain, {
             ...DOMAIN_PAID, cohosted_domains: { ...DOMAIN_PAID.cohosted_domains, domains: [1] },
         }],
+        'a domain reverse_ip total of "3"': [domain, {
+            ...DOMAIN_PAID, reverse_ip: { ...DOMAIN_PAID.reverse_ip, total: '3' },
+        }],
+        'a domain reverse_ip without ip': [domain, { ...DOMAIN_PAID, reverse_ip: without(DOMAIN_PAID.reverse_ip, 'ip') }],
+        'a domain reverse_ip without domains': [domain, {
+            ...DOMAIN_PAID, reverse_ip: without(DOMAIN_PAID.reverse_ip, 'domains'),
+        }],
+        'a domain reverse_ip domains of [1]': [domain, {
+            ...DOMAIN_PAID, reverse_ip: { ...DOMAIN_PAID.reverse_ip, domains: [1] },
+        }],
+        'a reverse_ns total of 1.5': [domain, { ...DOMAIN_PAID, reverse_ns: { ...DOMAIN_PAID.reverse_ns, total: 1.5 } }],
+        'reverse_ns without total': [domain, { ...DOMAIN_PAID, reverse_ns: without(DOMAIN_PAID.reverse_ns, 'total') }],
+        'reverse_ns domains of [1]': [domain, { ...DOMAIN_PAID, reverse_ns: { total: 1, domains: [1] } }],
+        'a reverse_mx total of "1"': [domain, { ...DOMAIN_PAID, reverse_mx: { ...DOMAIN_PAID.reverse_mx, total: '1' } }],
+        'reverse_mx without domains': [domain, { ...DOMAIN_PAID, reverse_mx: without(DOMAIN_PAID.reverse_mx, 'domains') }],
+        'reverse_mx as []': [domain, { ...DOMAIN_PAID, reverse_mx: [] }],
+        'a domain company name of 1': [domain, { ...DOMAIN_PAID, company: { ...DOMAIN_PAID.company, name: 1 } }],
+        'a domain company without country': [domain, { ...DOMAIN_PAID, company: without(DOMAIN_PAID.company, 'country') }],
+        'a domain company without type': [domain, { ...DOMAIN_PAID, company: without(DOMAIN_PAID.company, 'type') }],
         'web as []': [domain, { ...DOMAIN_PAID, web: [] }],
         'web without last_seen': [domain, { ...DOMAIN_PAID, web: without(DOMAIN_PAID.web, 'last_seen') }],
         'a web title of null': [domain, { ...DOMAIN_PAID, web: { ...DOMAIN_PAID.web, title: null } }],
@@ -1076,12 +1130,15 @@ test('each checked lookup member list is every required member of its generated 
         Location: shapes.LOCATION_MEMBERS,
         Asn: shapes.ASN_MEMBERS, Company: shapes.COMPANY_MEMBERS, AbuseContact: shapes.ABUSE_CONTACT_MEMBERS,
         Whois: shapes.WHOIS_MEMBERS, Rwhois: shapes.RWHOIS_MEMBERS, HostedDomains: shapes.HOSTED_DOMAINS_MEMBERS,
+        ReverseIp: shapes.REVERSE_IP_MEMBERS, ReverseAsn: shapes.REVERSE_ASN_MEMBERS,
         AsnLookupResponse: shapes.ASN_LOOKUP_MEMBERS, AsnPrefix: shapes.ASN_PREFIX_MEMBERS,
         DomainLookupResponse: shapes.DOMAIN_LOOKUP_MEMBERS, DomainDns: shapes.DOMAIN_DNS_MEMBERS,
         DnsAddressRecord: shapes.DNS_ADDRESS_RECORD_MEMBERS, DnsMxRecord: shapes.DNS_MX_RECORD_MEMBERS,
         DnsNsRecord: shapes.DNS_NS_RECORD_MEMBERS, DnsCnameRecord: shapes.DNS_CNAME_RECORD_MEMBERS,
         DomainIpRanges: shapes.DOMAIN_IP_RANGES_MEMBERS, DomainIpRange: shapes.DOMAIN_IP_RANGE_MEMBERS,
         DomainHost: shapes.DOMAIN_HOST_MEMBERS, CohostedDomains: shapes.COHOSTED_DOMAINS_MEMBERS,
+        DomainReverseIp: shapes.DOMAIN_REVERSE_IP_MEMBERS, DomainReverseNs: shapes.DOMAIN_REVERSE_NS_MEMBERS,
+        DomainReverseMx: shapes.DOMAIN_REVERSE_MX_MEMBERS, DomainCompany: shapes.DOMAIN_COMPANY_MEMBERS,
         DomainWeb: shapes.DOMAIN_WEB_MEMBERS, DomainWebLinks: shapes.DOMAIN_WEB_LINKS_MEMBERS,
         DomainRedirects: shapes.DOMAIN_REDIRECTS_MEMBERS, DomainBacklinks: shapes.DOMAIN_BACKLINKS_MEMBERS,
         BatchLookupResponse: shapes.BATCH_MEMBERS, UserAgentVerdict: shapes.USER_AGENT_VERDICT_MEMBERS,
@@ -1119,13 +1176,16 @@ test('each lookup type table covers every member of its generated type', () => {
         BotDetail: shapes.BOT_DETAIL_TYPES, UserAgentVerdict: shapes.USER_AGENT_VERDICT_TYPES,
         Location: shapes.LOCATION_TYPES, Asn: shapes.ASN_TYPES, Company: shapes.COMPANY_TYPES,
         AbuseContact: shapes.ABUSE_CONTACT_TYPES, Whois: shapes.WHOIS_TYPES, Rwhois: shapes.RWHOIS_TYPES,
-        HostedDomains: shapes.HOSTED_DOMAINS_TYPES, AsnLookupResponse: shapes.ASN_LOOKUP_TYPES,
+        HostedDomains: shapes.HOSTED_DOMAINS_TYPES, ReverseIp: shapes.REVERSE_IP_TYPES,
+        ReverseAsn: shapes.REVERSE_ASN_TYPES, AsnLookupResponse: shapes.ASN_LOOKUP_TYPES,
         AsnPrefix: shapes.ASN_PREFIX_TYPES, DomainLookupResponse: shapes.DOMAIN_LOOKUP_TYPES,
         DomainDns: shapes.DOMAIN_DNS_TYPES, DnsAddressRecord: shapes.DNS_ADDRESS_RECORD_TYPES,
         DnsMxRecord: shapes.DNS_MX_RECORD_TYPES, DnsNsRecord: shapes.DNS_NS_RECORD_TYPES,
         DnsCnameRecord: shapes.DNS_CNAME_RECORD_TYPES, DomainIpRanges: shapes.DOMAIN_IP_RANGES_TYPES,
         DomainIpRange: shapes.DOMAIN_IP_RANGE_TYPES, DisposableDetail: shapes.DISPOSABLE_DETAIL_TYPES,
         DomainHost: shapes.DOMAIN_HOST_TYPES, CohostedDomains: shapes.COHOSTED_DOMAINS_TYPES,
+        DomainReverseIp: shapes.DOMAIN_REVERSE_IP_TYPES, DomainReverseNs: shapes.DOMAIN_REVERSE_NS_TYPES,
+        DomainReverseMx: shapes.DOMAIN_REVERSE_MX_TYPES, DomainCompany: shapes.DOMAIN_COMPANY_TYPES,
         DomainWeb: shapes.DOMAIN_WEB_TYPES, DomainWebLinks: shapes.DOMAIN_WEB_LINKS_TYPES,
         DomainRedirects: shapes.DOMAIN_REDIRECTS_TYPES, DomainBacklinks: shapes.DOMAIN_BACKLINKS_TYPES,
         BatchLookupError: shapes.BATCH_ERROR_TYPES, Entitlement: shapes.ENTITLEMENT_TYPES,

@@ -32,6 +32,8 @@ export const WHOIS_MEMBERS = [
     'id', 'name', 'org', 'country', 'status', 'source', 'domain', 'abuse_email', 'asn',
 ] as const;
 export const RWHOIS_MEMBERS = ['id', 'name', 'country', 'source', 'domain', 'abuse_email'] as const;
+export const REVERSE_IP_MEMBERS = ['total'] as const;
+export const REVERSE_ASN_MEMBERS = ['total'] as const;
 export const HOSTED_DOMAINS_MEMBERS = ['total'] as const;
 export const ASN_LOOKUP_MEMBERS = ['asn', 'name', 'country', 'registry', 'allocated', 'domain'] as const;
 export const ASN_PREFIX_MEMBERS = [
@@ -48,7 +50,11 @@ export const DNS_CNAME_RECORD_MEMBERS = ['target', 'last_seen'] as const;
 export const DOMAIN_IP_RANGES_MEMBERS = ['domain', 'redirects_to', 'total', 'ipv4', 'ranges'] as const;
 export const DOMAIN_IP_RANGE_MEMBERS = ['range', 'name', 'country'] as const;
 export const DOMAIN_HOST_MEMBERS = ['ip', 'asn'] as const;
+export const DOMAIN_REVERSE_IP_MEMBERS = ['ip', 'total', 'domains'] as const;
 export const COHOSTED_DOMAINS_MEMBERS = ['ip', 'total', 'domains'] as const;
+export const DOMAIN_REVERSE_NS_MEMBERS = ['total', 'domains'] as const;
+export const DOMAIN_REVERSE_MX_MEMBERS = ['total', 'domains'] as const;
+export const DOMAIN_COMPANY_MEMBERS = ['name', 'domain', 'type', 'country'] as const;
 export const DOMAIN_WEB_MEMBERS = ['url', 'title', 'description', 'last_seen', 'links'] as const;
 export const DOMAIN_WEB_LINKS_MEMBERS = ['total', 'hosts'] as const;
 export const DOMAIN_REDIRECTS_MEMBERS = ['total', 'domains'] as const;
@@ -93,7 +99,7 @@ export const LOOKUP_TYPES: Record<string, Kind> = {
     pubproxy: 'object', hosting: 'object', cdn: 'object', carrier: 'object', satellite: 'object', ssh: 'object',
     smtp: 'object', web: 'array', dns_resolver: 'object', bittorrent: 'object', location: 'object', asn: 'object',
     company: 'object', hostname: 'string', abuse: 'object', whois: 'object', rwhois: 'object',
-    hosted_domains: 'object', cap_reached: FLAG,
+    reverse_ip: 'object', hosted_domains: 'object', cap_reached: FLAG,
 };
 export const CLASS_DETAIL_TYPES: Record<string, Kind> = {
     provider: 'string', provider_name: 'string', confidence: 'string', last_seen: 'date',
@@ -165,13 +171,16 @@ export const WHOIS_TYPES: Record<string, Kind> = {
 export const RWHOIS_TYPES: Record<string, Kind> = {
     id: 'string', name: 'string', country: 'string', source: 'string', domain: 'string', abuse_email: 'string',
 };
+export const REVERSE_IP_TYPES: Record<string, Kind> = { total: 'integer', domains: 'array' };
+export const REVERSE_ASN_TYPES: Record<string, Kind> = { total: 'integer', domains: 'array' };
 export const HOSTED_DOMAINS_TYPES: Record<string, Kind> = { total: 'integer', domains: 'array' };
 export const ASN_LOOKUP_TYPES: Record<string, Kind> = {
     asn: 'integer', name: 'string', country: 'string', registry: 'string', allocated: 'string', domain: 'string',
     type: 'string', num_ips: 'integer', num_prefixes4: 'integer', num_prefixes6: 'integer', rpki_valid: 'integer',
     rpki_invalid: 'integer', rpki_not_found: 'integer', whois: 'object', prefixes: 'array', rank: 'integer',
     tier1: FLAG, num_upstreams: 'integer', upstreams: 'array', num_peers: 'integer', peers: 'array',
-    num_downstreams: 'integer', downstreams: 'array', hosted_domains: 'object', cap_reached: FLAG,
+    num_downstreams: 'integer', downstreams: 'array', reverse_asn: 'object', hosted_domains: 'object',
+    cap_reached: FLAG,
 };
 export const ASN_PREFIX_TYPES: Record<string, Kind> = {
     prefix: 'string', peer_count: 'integer', rpki_status: 'string', first_seen: 'date', country: 'string',
@@ -180,7 +189,8 @@ export const ASN_PREFIX_TYPES: Record<string, Kind> = {
 export const DOMAIN_LOOKUP_TYPES: Record<string, Kind> = {
     domain: 'string', is_registered: FLAG, is_disposable: FLAG, has_a: FLAG, has_aaaa: FLAG, has_mx: FLAG,
     has_ns: FLAG, has_cname: FLAG, dns: 'object', ip_ranges: 'object', disposable: 'object', hosting: 'array',
-    cohosted_domains: 'object', web: 'object', redirects: 'object', backlinks: 'object', cap_reached: FLAG,
+    reverse_ip: 'object', cohosted_domains: 'object', reverse_ns: 'object', reverse_mx: 'object', company: 'object',
+    web: 'object', redirects: 'object', backlinks: 'object', cap_reached: FLAG,
 };
 export const DOMAIN_DNS_TYPES: Record<string, Kind> = {
     a: 'array', aaaa: 'array', mx: 'array', ns: 'array', cname: 'array',
@@ -198,7 +208,13 @@ export const DOMAIN_IP_RANGE_TYPES: Record<string, Kind> = {
     range: 'string', name: 'string', country: 'string',
 };
 export const DOMAIN_HOST_TYPES: Record<string, Kind> = { ip: 'string', asn: 'object' };
+export const DOMAIN_REVERSE_IP_TYPES: Record<string, Kind> = { ip: 'string', total: 'integer', domains: 'array' };
 export const COHOSTED_DOMAINS_TYPES: Record<string, Kind> = { ip: 'string', total: 'integer', domains: 'array' };
+export const DOMAIN_REVERSE_NS_TYPES: Record<string, Kind> = { total: 'integer', domains: 'array' };
+export const DOMAIN_REVERSE_MX_TYPES: Record<string, Kind> = { total: 'integer', domains: 'array' };
+export const DOMAIN_COMPANY_TYPES: Record<string, Kind> = {
+    name: 'string', domain: 'string', type: 'string', country: 'string',
+};
 export const DOMAIN_WEB_TYPES: Record<string, Kind> = {
     url: 'string', title: 'string', description: 'string', last_seen: 'string', links: 'object',
 };
@@ -334,6 +350,7 @@ const SHARED: [string, readonly string[], Record<string, Kind>, readonly string[
     ['abuse', ABUSE_CONTACT_MEMBERS, ABUSE_CONTACT_TYPES, []],
     ['whois', WHOIS_MEMBERS, WHOIS_TYPES, []],
     ['rwhois', RWHOIS_MEMBERS, RWHOIS_TYPES, []],
+    ['reverse_ip', REVERSE_IP_MEMBERS, REVERSE_IP_TYPES, []],
     ['hosted_domains', HOSTED_DOMAINS_MEMBERS, HOSTED_DOMAINS_TYPES, []],
 ];
 
@@ -345,6 +362,7 @@ export function isLookup(data: unknown): boolean {
         && optional(data['bot'], (bot) => lists(bot, 'agents', isString) && lists(bot, 'categories', isString))
         && optional(data['user_agent'], (ua) => typed(ua, USER_AGENT_VERDICT_MEMBERS, USER_AGENT_VERDICT_TYPES))
         && optional(data['web'], (web) => every(web, (row) => typed(row, WEB_DETAIL_MEMBERS, WEB_DETAIL_TYPES)))
+        && optional(data['reverse_ip'], (reverse) => lists(reverse, 'domains', isString))
         && optional(data['hosted_domains'], (hosted) => lists(hosted, 'domains', isString))
         && SHARED.every(([member, required, types, notNull]) => optional(
             data[member], (o) => typed(o, required, types, notNull),
@@ -359,6 +377,8 @@ export function isAsnLookup(data: unknown): boolean {
         && lists(data, 'upstreams', Number.isInteger)
         && lists(data, 'peers', Number.isInteger)
         && lists(data, 'downstreams', Number.isInteger)
+        && optional(data['reverse_asn'], (reverse) => typed(reverse, REVERSE_ASN_MEMBERS, REVERSE_ASN_TYPES)
+            && lists(reverse, 'domains', isString))
         && optional(data['hosted_domains'], (hosted) => typed(hosted, HOSTED_DOMAINS_MEMBERS, HOSTED_DOMAINS_TYPES)
             && lists(hosted, 'domains', isString));
 }
@@ -377,8 +397,15 @@ export function isDomainLookup(data: unknown): boolean {
             && lists(d, 'providers', isString))
         && optional(data['hosting'], (hosting) => every(hosting, (h) => typed(h, DOMAIN_HOST_MEMBERS, DOMAIN_HOST_TYPES)
             && typed(h['asn'], ASN_MEMBERS, ASN_TYPES, ASN_NOT_NULL)))
+        && optional(data['reverse_ip'], (r) => typed(r, DOMAIN_REVERSE_IP_MEMBERS, DOMAIN_REVERSE_IP_TYPES)
+            && every(r['domains'], isString))
         && optional(data['cohosted_domains'], (c) => typed(c, COHOSTED_DOMAINS_MEMBERS, COHOSTED_DOMAINS_TYPES)
             && every(c['domains'], isString))
+        && optional(data['reverse_ns'], (r) => typed(r, DOMAIN_REVERSE_NS_MEMBERS, DOMAIN_REVERSE_NS_TYPES)
+            && every(r['domains'], isString))
+        && optional(data['reverse_mx'], (r) => typed(r, DOMAIN_REVERSE_MX_MEMBERS, DOMAIN_REVERSE_MX_TYPES)
+            && every(r['domains'], isString))
+        && optional(data['company'], (c) => typed(c, DOMAIN_COMPANY_MEMBERS, DOMAIN_COMPANY_TYPES))
         && optional(data['web'], (web) => typed(web, DOMAIN_WEB_MEMBERS, DOMAIN_WEB_TYPES)
             && typed(web['links'], DOMAIN_WEB_LINKS_MEMBERS, DOMAIN_WEB_LINKS_TYPES)
             && every((web['links'] as Record<string, unknown>)['hosts'], isString))

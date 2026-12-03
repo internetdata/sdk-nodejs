@@ -31,7 +31,7 @@ const FLAGS = ['is_bogon', 'is_tor', 'is_relay', 'is_anycast'];
 // Paid plans and a free key's full answers only: absent from the basics, the eight flags, `company` and
 // `abuse` among them.
 const PAID = [
-    'is_vpn', 'is_hosting', 'vpn', 'hosting', 'whois', 'rwhois', 'hosted_domains', 'is_bot', 'is_carrier',
+    'is_vpn', 'is_hosting', 'vpn', 'hosting', 'whois', 'rwhois', 'reverse_ip', 'hosted_domains', 'is_bot', 'is_carrier',
     'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent', 'company', 'abuse',
 ];
 const PAID_IN = { location: ['city', 'latitude'] };
