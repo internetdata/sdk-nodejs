@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.2.0 - 2026-12-03
+
+### Features
+
+- Add reverse_ip, reverse_asn, reverse_ns, reverse_mx and a domain's company; deprecate hosted_domains and cohosted_domains ([`06d31d7`](https://github.com/internetdata/sdk-nodejs/commit/06d31d7c8e77ed17cfc4c33d6a42158a12f74a83))
+
 ## 3.1.0 - 2026-11-29
 
 ### Features
