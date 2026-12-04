@@ -168,8 +168,7 @@ export interface BatchOptions extends CallOptions {
  * Everything the database calls answer is scoped to the organization the key
  * belongs to, including which databases are listed at all, so one client speaks
  * for exactly one organization and nothing it learns may be reused for another
- * key. The key is optional, and an absent one sends no `Authorization` header
- * rather than an empty one. `oauth` needs none.
+ * key.
  */
 export class InternetData {
     private readonly client: Client;
@@ -203,6 +202,8 @@ export class InternetData {
         const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
         this.client = createClient(createConfig({
             baseUrl: baseUrl,
+            // Without a key there is no auth callback, so no `Authorization` header is
+            // sent at all, rather than an empty one.
             ...(apiKey === undefined ? {} : { auth: bearerOnly(apiKey) }),
             fetch: fetchImpl,
         }));
@@ -367,12 +368,12 @@ export class InternetData {
      * `myIp` and means something quite different: one is which address you are
      * calling FROM, the other is what the key you are calling WITH may spend.
      *
-     * Unlike a lookup there is no useful unauthenticated answer, so a client
-     * built without a key gets an unauthorized error rather than a partial one.
+     * It answers for the key the client holds, so it needs one.
      *
      * Usage counts against your organization's quota, from `window_start` to
-     * `window_end`, and it is the same number a lookup is gated on. It can lag by a few seconds, because
-     * requests are counted in memory and flushed in aggregate.
+     * `window_end`, and it is the same number a lookup is gated on. It can lag
+     * by a few seconds, because requests are counted in memory and flushed in
+     * aggregate.
      *
      * Deliberately NOT cached: the whole point is what has been spent, and a
      * cached answer is a wrong one within seconds of the next request.
@@ -404,10 +405,9 @@ export class InternetData {
      * is not a whole number from 1 is refused as `bad_request` before anything
      * is sent. An IPv4-mapped address is looked up as the IPv4 address it
      * carries, and its answer keyed as you passed it. The batch endpoint needs
-     * a paid plan: without a key every address in a request of two or more
-     * carries an `unauthorized` error, and a free-plan key's request of two or
-     * more a `bad_request` (HTTP 402). A request of one address is answered as
-     * its lookup would be. `userAgents` sends an address's `User-Agent` with it,
+     * a paid plan: a free-plan key's request of two or more addresses is
+     * a `bad_request` (HTTP 402). A request of one address is answered as its
+     * lookup would be. `userAgents` sends an address's `User-Agent` with it,
      * only from a chunk where an address carries one, and each answer is cached
      * on its address and agent. An entry the API answers with a `429` is its own
      * `quota_exceeded`, and one whose `capReached` is true (none is today) is
