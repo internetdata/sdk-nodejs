@@ -17,12 +17,12 @@ Requires Node.js 22 or newer. TypeScript types are included.
 
 ## Usage
 
-**No API key needed to try it.** A lookup without one answers the basics: Tor, relay and anycast, reverse DNS, and country-level `location` and `asn`. The address's `company` and its `abuse` contact are not among them: they come with a free key's full answers or a paid plan. A free key answers every field on its organization's first lookups each UTC day; past them each lookup raises `quota_exceeded` ([below](#a-capped-answer-raises)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`, an AS's registry row, and a domain's registration and record-type flags. Past the quota, each lookup raises `quota_exceeded` until the quota resets. The Data plan answers every field, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and a domain's records among them, at the volume you need ([pricing](https://internetdata.io/pricing)).
 
 ```js
 import { InternetData } from '@internetdata/internetdata';
 
-const client = new InternetData();
+const client = new InternetData({ apiKey: process.env.INTERNETDATA_API_KEY });
 
 const result = await client.lookup('146.70.116.130');
 console.log(result.isTor);              // false
@@ -31,18 +31,16 @@ console.log(result.location.country);   // the ISO 3166 country code
 console.log(result.asn.name);           // the network announcing it
 ```
 
-### With an API key
+### On the Data plan
 
-A paid plan answers every field: `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_carrier`, `is_satellite` and the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent) as well, the company and its abuse contact, city-level location, the whois records, the detail behind each flag, and `user_agent` for a lookup that sends one. Its quotas differ only in how many lookups they include. A free key answers the same on its organization's first lookups each UTC day, and past them a lookup raises `quota_exceeded`, as a paid key's does once its quota or overage cap is used ([a capped answer raises](#a-capped-answer-raises)). Create a key in the [console](https://app.internetdata.io), then pass it in:
+The Data plan answers every field: `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_carrier`, `is_satellite` and the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent) as well, the company and its abuse contact, city-level location, the whois records, the detail behind each flag, and `user_agent` for a lookup that sends one. A lookup raises `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap ([a capped answer raises](#a-capped-answer-raises)).
 
 ```js
-const client = new InternetData({ apiKey: process.env.INTERNETDATA_API_KEY });
-
 const result = await client.lookup('146.70.116.130');
 console.log(result.isVpn);           // on a paid plan
 console.log(result.vpn?.provider);   // on a paid plan
 console.log(result.location.city);   // on a paid plan
-console.log(result.company.name);    // who uses the address, on a paid plan or a free key's full answers
+console.log(result.company.name);    // who uses the address, on a paid plan
 console.log(result.bot?.agents);     // ['Googlebot'] for a crawler's address, on a paid plan
 ```
 
@@ -69,7 +67,7 @@ console.log(result.ip);   // the address we saw this call come from
 
 ### The visitor's user agent
 
-Pass the `User-Agent` of the request you are deciding on, and on a paid plan or a free key's full answers the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
+Pass the `User-Agent` of the request you are deciding on, and on a paid plan the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
 
 ```js
 const result = await client.lookup('66.249.66.1', { userAgent: req.headers['user-agent'] });
@@ -90,10 +88,10 @@ const ent = await client.myEntitlement();
 console.log(ent.plan.key);          // data_4
 console.log(ent.plan.name);         // Data, the name to show
 console.log(ent.usage.requests);    // 580
-console.log(ent.usage.window_end);  // when the allowance resets
+console.log(ent.usage.window_end);  // when the quota resets
 ```
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and against the UTC day on the free plan; it is the same number a lookup is gated on. `hard_limit` is null on an uncapped plan, which is not the same as zero.
+Usage counts against your organization's quota, from `window_start` to `window_end`: the same number a lookup is gated on. `hard_limit` is where answers stop (on the free plan, the quota); null means never, the normal state of a paid plan with no overage cap, which is not the same as zero.
 
 ### Batch lookup
 
@@ -111,7 +109,7 @@ for (const [ip, result] of results) {
 }
 ```
 
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An address answered with the basics because your organization's lookups with every field are used up carries its own `quota_exceeded`, with the answer as its `result`, and the rest of the batch is answered.
+Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An address the API answers with a `429` carries its own `quota_exceeded`, and the rest of the batch is answered; a `429` for a whole request marks every address in it the same way. An answer whose `capReached` is true (none is today) is that address's `CappedAnswerError`, with the answer as its `result`.
 
 How many chunks are in flight at once, how many times a failed chunk is retried, and how long each request may take are configurable per call:
 
@@ -124,7 +122,7 @@ const results = await client.lookupBatch(manyIps, { concurrency: 4, retries: 4, 
 Answers are cached by default, so repeat lookups of the same address are free:
 
 ```js
-const client = new InternetData();
+const client = new InternetData({ apiKey: process.env.INTERNETDATA_API_KEY });
 
 const result = await client.lookup('146.70.116.130');
 console.log(result.isTor);   // false, API request
@@ -136,11 +134,14 @@ console.log(result2.isTor);  // false, no API request, result was cached
 You can change the default cache variables (max size, TTL, etc) on initialization, or even disable it. Each is a whole number from 1:
 
 ```js
-const client = new InternetData({ cache: { max: 50_000, ttlMs: 6 * 60 * 60 * 1000 } });
-const clientNoCache = new InternetData({ cache: false });
+const client = new InternetData({
+    apiKey: process.env.INTERNETDATA_API_KEY,
+    cache: { max: 50_000, ttlMs: 6 * 60 * 60 * 1000 },
+});
+const clientNoCache = new InternetData({ apiKey: process.env.INTERNETDATA_API_KEY, cache: false });
 ```
 
-An answer with `capReached` true is cached for a minute at most, so a paid plan, a raised cap or a new UTC day reaches you within a minute. Each call it answers raises again, from the cache too.
+An answer whose `capReached` is true (none is today) is cached for a minute at most, and each call it answers raises again, from the cache too.
 
 ### Private and reserved addresses
 
@@ -185,11 +186,11 @@ try {
 
 `kind` is one of `bad_request`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exceeded`, `server_error` or `network`. The message is the API's own: a sentence from a lookup, and from a database call its result code, such as `NOT_LICENSED` or `LICENSE_EXPIRED`.
 
-`rate_limited` is a 429 that carries `Retry-After`, and the library retries it for you. `quota_exceeded` is never retried. It is a 429 without `Retry-After` for a lookup without a key past its address's allowance for the UTC day, whose message says where a free key is made, or something in between, such as a proxy. It is also status 200 for a capped answer, below. The database calls have no quota, so only a lookup answers `quota_exceeded`.
+`rate_limited` is a 429 that carries `Retry-After`, and the library retries it for you. `quota_exceeded` is a 429 without `Retry-After`: the organization's quota is spent (or a paid key's overage cap is reached), and it lasts until the quota resets, so it is never retried. It is also status 200 for a capped answer, below. The database calls have no quota, so only a lookup answers `quota_exceeded`.
 
 ### A capped answer raises
 
-A key whose organization has used up its lookups with every field (a free key's full answers for the UTC day, a paid key's quota or overage cap) is still answered, with the basics and `cap_reached` true. The library does not let that run on unseen: the call raises a `CappedAnswerError`, an `InternetDataError` of kind `quota_exceeded` with status 200, never retried, and the answer is on the error as `result`, always present. A paid key's lookups answered past its cap are not billed. No option turns it off; catch it to carry on:
+The API answers a spent quota with a `429`, raised as `quota_exceeded`. An answer whose `capReached` is true (none is today) raises a `CappedAnswerError`, an `InternetDataError` of kind `quota_exceeded` with status 200, never retried, with the answer on the error as `result`, always present, so an integration never runs on without the fields it was built on. No option turns it off; catch it to carry on:
 
 ```js
 import { CappedAnswerError, InternetData } from '@internetdata/internetdata';
@@ -208,7 +209,7 @@ try {
 }
 ```
 
-`lookup`, `myIp`, `lookupAsn` and `lookupDomain` raise it, its `result` the call's own answer, as does each entry of a batch (its value is the error, and the batch still returns). A `quota_exceeded` 429, a lookup without a key past its address's allowance, is no `CappedAnswerError` and carries no `result`. A private address and a lookup without a key never raise it. Cached or not, each call a capped answer serves raises again. Raising the cap, upgrading or a new UTC day ends it. Its `name` is `CappedAnswerError` from 3.1.0 and was `InternetDataError` in 3.0.0, so check `kind === 'quota_exceeded'` or `instanceof` rather than `name`.
+`lookup`, `myIp`, `lookupAsn` and `lookupDomain` raise it, its `result` the call's own answer, as does each entry of a batch (its value is the error, and the batch still returns). A `quota_exceeded` 429 is no `CappedAnswerError` and carries no `result`. A private address never raises either. Cached or not, each call such an answer serves raises again. Its `name` is `CappedAnswerError` from 3.1.0 and was `InternetDataError` in 3.0.0, so check `kind === 'quota_exceeded'` or `instanceof` rather than `name`.
 
 A failure part way through a transfer is rethrown as it arrived rather than wrapped: a reset socket and a full disk are different problems, and only one of them is ours.
 
@@ -217,7 +218,7 @@ A failure part way through a transfer is rethrown as it arrived rather than wrap
 A request that hasn't finished after 30 seconds is abandoned and surfaces as a retryable `network` error. The limit applies to each attempt, so a call that gets retried can take longer in total. Set it for the client, or for a single lookup:
 
 ```js
-const client = new InternetData({ timeoutMs: 10_000 });
+const client = new InternetData({ apiKey: process.env.INTERNETDATA_API_KEY, timeoutMs: 10_000 });
 
 const result = await client.lookup('146.70.116.130', { timeoutMs: 2000 });
 ```
@@ -319,7 +320,7 @@ for (const d of await client.database.downloads({ limit: 20 })) {
 A program running on the person's own machine can let them sign in with a browser and pick one of their API keys, instead of asking them to paste it:
 
 ```js
-const client = new InternetData();
+const client = new InternetData({ apiKey: process.env.INTERNETDATA_API_KEY });
 
 const device = await client.oauth.deviceAuthorization('your-client-id', {
     scope: 'account.read apikeys.read apikeys.reveal',
@@ -340,7 +341,7 @@ A denied sign-in rejects with `OauthAccessDeniedError` and a code that ran out w
 An app that can take a browser redirect signs the person in there instead, with a PKCE pair made for that one sign-in:
 
 ```js
-const client = new InternetData();
+const client = new InternetData({ apiKey: process.env.INTERNETDATA_API_KEY });
 const redirectUri = 'http://127.0.0.1:8765/callback';
 const pkce = client.oauth.createPkce();
 
@@ -358,7 +359,7 @@ Check that `state` came back as you sent it before you exchange `code`, which wo
 An app with no client ID, and no client metadata document to use as one, registers itself, then signs in with the `client_id` it gets back as the client ID for `authorizationUrl` and `exchangeAuthorizationCode`:
 
 ```js
-const client = new InternetData();
+const client = new InternetData({ apiKey: process.env.INTERNETDATA_API_KEY });
 const registration = await client.oauth.register(['http://127.0.0.1:8765/callback'], {
     clientName: 'Your App',
 });
@@ -370,7 +371,7 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-The basics, what a lookup answers without a key, leave out `isVpn`, `isHosting`, `isCdn`, the four proxy flags, `isBot`, `isCarrier`, `isSatellite` and the five service flags, the detail behind them, `userAgent`, `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location.city` and `asn.type`. The same answer reaches you as the `result` of a `quota_exceeded` error when a key's organization has used up its lookups with every field. A field the answer leaves out is `undefined`, which means "not in this answer" rather than "checked, and no": every one reads that way, the flags, `company` and `abuse` included, and `result.raw` has a member only when the API sent it.
+The basics, what a free key answers, leave out `isVpn`, `isHosting`, `isCdn`, the four proxy flags, `isBot`, `isCarrier`, `isSatellite` and the five service flags, the detail behind them, `userAgent`, `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location.city` and `asn.type`. The same answer would reach you as the `result` of a `CappedAnswerError`. A field the answer leaves out is `undefined`, which means "not in this answer" rather than "checked, and no": every one reads that way, the flags, `company` and `abuse` included, and `result.raw` has a member only when the API sent it.
 
 ```js
 result.isVpn ?? false            // when you only want the flag

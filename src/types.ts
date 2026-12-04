@@ -30,7 +30,7 @@ export type Asn = Omit<WireAsn, 'country' | 'rpki_status'> & Partial<Pick<WireAs
 
 /**
  * A lookup's answer as it came off the wire. `is_bot`, the seven flags from `is_carrier` to
- * `is_bittorrent`, `company` and `abuse` are on a paid plan or a free key's full answers: the basics lack all
+ * `is_bittorrent`, `company` and `abuse` are on a paid plan: a free key's answers lack all
  * ten.
  */
 export type LookupResponse = Omit<WireLookupResponse, 'asn'> & { asn: Asn };
@@ -57,11 +57,11 @@ export const LICENSE_TYPES: readonly NonNullable<LicenseType>[] = [
 /**
  * What a lookup answers about one address.
  *
- * An **optional** member is one your plan does not include, or an answer with the basics leaves out. It
+ * An **optional** member is one your plan does not include. It
  * never means "we could not check", so `undefined` and `false` are genuinely different answers: `undefined`
  * is "not in this answer", `false` is "checked, and no". Use `?? false` when you only care whether the
  * address is flagged. The same holds inside `location`, `asn`, `company` and `abuse`, whose paid members are
- * absent from the basics, `company` and `abuse` themselves included.
+ * absent on a free key, `company` and `abuse` themselves included.
  *
  * A detail object that is present but empty (`{}`, and Web IP's `[]`) means the
  * flag above it is false. A populated one always carries every one of its keys.
@@ -84,7 +84,7 @@ export interface Result {
     isAnycast: boolean;
     /**
      * `isCarrier` to `isBittorrent` are the flags of Carrier IP, Satellite IP, SSH IP, SMTP IP, Web IP, DNS
-     * Resolver IP and BitTorrent IP, on a paid plan or a free key's full answers. The basics do not send
+     * Resolver IP and BitTorrent IP, on a paid plan. A free key's answers do not carry
      * them, and they read `undefined` there. `raw` has a member only when the API sent it, and a
      * `blockCondition` on one an answer lacks is reported as a plan gap.
      */
@@ -97,14 +97,14 @@ export interface Result {
     isBittorrent?: boolean;
     /**
      * In Bot IP: an automated client's address, such as a search engine's or an AI
-     * company's crawler; `bot` says whose. On a paid plan or a free key's full answers, so it is
-     * `undefined` on the basics.
+     * company's crawler; `bot` says whose. On a paid plan, so it is
+     * `undefined` on a free key's answers.
      */
     isBot?: boolean;
     /**
-     * On every answer to a key: `false` while the answer has every field, `true` on an answer with the
-     * basics, once the organization's allowance is used. A `true` answer is never returned: the call raises
-     * `quota_exceeded` (a `CappedAnswerError`) and carries it as `result`.
+     * On every answer, `false`: a key past its organization's quota, or a paid key's overage cap, is
+     * refused with a 429 rather than answered, and the member stays for the clients that read it. A `true`
+     * answer would raise `quota_exceeded` (a `CappedAnswerError`) and carry it as `result`.
      */
     capReached?: boolean;
 
@@ -133,14 +133,14 @@ export interface Result {
     location: Location;
     asn: Asn;
     /**
-     * Who uses the address. On a paid plan or a free key's full answers: the basics lack it, and it reads
+     * Who uses the address. On a paid plan: a free key's answers lack it, and it reads
      * `undefined` there. `raw` has it only when the API sent it, and a `blockCondition` naming a member of it
      * is reported as a plan gap, as `company`, when the answer lacks it.
      */
     company?: Company;
     /** The name the address's reverse DNS (PTR) record points to, empty when it has none. */
     hostname: string;
-    /** Where to report abuse. On a paid plan or a free key's full answers, `undefined` on the basics. */
+    /** Where to report abuse. On a paid plan, `undefined` on a free key's answers. */
     abuse?: AbuseContact;
     whois?: Whois;
     rwhois?: Rwhois;

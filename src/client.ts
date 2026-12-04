@@ -97,12 +97,9 @@ export interface DownloadOptions {
 
 export interface Options {
     /**
-     * Your API key. Without one a lookup answers the basics, up to a day's
-     * allowance for the source address, and no `Authorization` header is sent
-     * at all; a free key answers every field on its organization's first
-     * lookups each UTC day, then each answer raises `quota_exceeded`. The
-     * database calls need a key carrying the `db.download` scope. A batch needs
-     * a key on a paid plan.
+     * Your API key: create a free one in the console at https://app.internetdata.io.
+     * The database calls need a key carrying the `db.download` scope. A batch
+     * needs a key on a paid plan.
      */
     apiKey?: string;
     /**
@@ -144,7 +141,7 @@ export interface CallOptions {
 export interface LookupOptions extends CallOptions {
     /**
      * The `User-Agent` of the client that came from this address. With every field, on a paid
-     * plan or a free key's full answers, the answer's `userAgent` then names the agent it claims
+     * plan, the answer's `userAgent` then names the agent it claims
      * to be and whether this address bears that out. The empty string sends none, and a longer
      * one than the API's 1024 characters is sent whole for the API to cut.
      */
@@ -191,7 +188,7 @@ export class InternetData {
 
     /**
      * Sign a person in with the OAuth device flow, so a program on their own
-     * machine can be handed one of their API keys. Needs no API key.
+     * machine can be handed one of their API keys.
      */
     readonly oauth: OauthApi;
 
@@ -262,9 +259,10 @@ export class InternetData {
      * `bad_request` before it is sent: an AS is `lookupAsn`'s, and a domain
      * `lookupDomain`'s.
      *
-     * An answer with the basics, because the key's organization has used up its lookups with every
-     * field, raises a `CappedAnswerError`, kind `quota_exceeded` (status 200, never retried), with the
-     * answer as its `result`, cached or not. A bogon and a call without a key never raise it.
+     * A spent quota is a `429` without `Retry-After`, raised as `quota_exceeded` and never retried. An
+     * answer whose `capReached` is true (none is today) raises a `CappedAnswerError`, kind
+     * `quota_exceeded` (status 200, never retried), with the answer as its `result`, cached or not. A
+     * bogon never raises it.
      */
     async lookup(ip: string, options: LookupOptions = {}): Promise<Result> {
         // First, or a bogon and a cached address would answer any value.
@@ -304,7 +302,7 @@ export class InternetData {
      * What the databases say about the address this client is calling from.
      *
      * The same answer `lookup` would give for that address, at the same cost
-     * against your allowance. The address is the one our edge observed, so a
+     * against your quota. The address is the one our edge observed, so a
      * call made through a proxy or a VPN reports the exit it left through -
      * usually the point of asking.
      *
@@ -372,10 +370,8 @@ export class InternetData {
      * Unlike a lookup there is no useful unauthenticated answer, so a client
      * built without a key gets an unauthorized error rather than a partial one.
      *
-     * Usage counts against the ALLOWANCE WINDOW - on a paid plan the
-     * anniversary of the subscription, not the calendar month and not the
-     * billing period, and on the free plan the UTC day - and it is the same
-     * number a lookup is gated on. It can lag by a few seconds, because
+     * Usage counts against your organization's quota, from `window_start` to
+     * `window_end`, and it is the same number a lookup is gated on. It can lag by a few seconds, because
      * requests are counted in memory and flushed in aggregate.
      *
      * Deliberately NOT cached: the whole point is what has been spent, and a
@@ -413,10 +409,10 @@ export class InternetData {
      * more a `bad_request` (HTTP 402). A request of one address is answered as
      * its lookup would be. `userAgents` sends an address's `User-Agent` with it,
      * only from a chunk where an address carries one, and each answer is cached
-     * on its address and agent. An entry answered with the basics, because the
-     * organization's lookups with every field are used up, is its own
-     * `quota_exceeded`, a `CappedAnswerError` carrying the answer as `result`,
-     * cached or not, and the batch still returns.
+     * on its address and agent. An entry the API answers with a `429` is its own
+     * `quota_exceeded`, and one whose `capReached` is true (none is today) is
+     * a `CappedAnswerError` carrying the answer as `result`, cached or not; the
+     * batch still returns.
      */
     async lookupBatch(
         ips: Iterable<string>, options: BatchOptions = {},
@@ -560,7 +556,7 @@ function apexOf(baseUrl: string): string {
 /**
  * A cache size or TTL refused where it is set, `null` reading as unset. lru-cache
  * reads a zero or NaN TTL as none, which would keep every answer for good, a free
- * key's basics included, and a zero size as no bound; anything else not whole it throws
+ * key's answers included, and a zero size as no bound; anything else not whole it throws
  * a bare TypeError for.
  */
 function checkCacheOption(name: 'max' | 'ttlMs', value: number | null | undefined): number | undefined {
@@ -635,8 +631,8 @@ function strictEncode(value: string): string {
     return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-// An entry the batch returns: an answer with the basics is its own `quota_exceeded`, as a lookup raises it, and
-// every other error carries no answer.
+// An entry the batch returns: an answer with `capReached` true is its own `quota_exceeded`, as a lookup raises it,
+// and every other error carries no answer.
 function entryOf(entry: Result | InternetDataError): Result | InternetDataError<Result> {
     if (entry instanceof InternetDataError) {
         return entry as InternetDataError<Result>;
@@ -963,9 +959,9 @@ function assertFormat(format: DatabaseFormat): void {
     );
 }
 
-// A capped answer, the basics of a key past its allowance, ends with a new UTC day, a paid plan
-// or a raised cap, so it stays a minute at most rather than the TTL. It is still
-// cached, or a busy process would send every repeat of an address to the API.
+// A capped answer ends once the quota resets or the plan changes, so it stays a minute at most
+// rather than the TTL. It is still cached, or a busy process would send every repeat of an
+// address to the API.
 function lifeMs(result: Result, ttlMs: number): number {
     if (result.capReached === true) {
         return Math.min(ttlMs, REDUCED_TTL_MS);

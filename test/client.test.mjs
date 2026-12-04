@@ -255,7 +255,7 @@ test('a 429 is retried only when it carries Retry-After', async () => {
         assert.equal(err.kind, 'quota_exceeded');
         return true;
     });
-    assert.equal(spent.calls.length, 1, 'a spent allowance must not be hammered');
+    assert.equal(spent.calls.length, 1, 'a spent quota must not be hammered');
 });
 
 test('a Retry-After is not waited out when no retry is left', async () => {

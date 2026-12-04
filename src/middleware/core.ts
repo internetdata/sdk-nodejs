@@ -108,7 +108,7 @@ export interface MiddlewareOptions<Req> {
      * `not_bot`. One address is looked up with at most {@link MAX_AGENTS_PER_ADDRESS} crawler
      * agents an hour: past those, the lookup sends none, and the request passes as a crawler only
      * where the answer's `bot.verified` is true. Off, no agent is sent, so the cache keeps one entry
-     * per address. A verdict needs every field (a paid plan or a free key's full answers): a served answer without
+     * per address. A verdict needs every field, which a paid plan answers: a served answer without
      * one is reported once under `onMissingField`.
      */
     allowBots?: boolean;
@@ -122,9 +122,9 @@ export interface MiddlewareOptions<Req> {
     /** Where warnings go. Defaults to `console.warn`. */
     onWarn?: (message: string) => void;
     /**
-     * Where error-level logs go. Defaults to `console.error`. A lookup answered with the basics because
-     * your organization's lookups with every field are used up raises `quota_exceeded`, a failed lookup
-     * that fails open with nothing attached: it is logged here, once a minute at most.
+     * Where error-level logs go. Defaults to `console.error`. A lookup that raises `quota_exceeded` with an
+     * answer attached (a `CappedAnswerError`, none today) is a failed lookup that fails open with nothing
+     * attached: it is logged here, once a minute at most.
      */
     onError?: (message: string) => void;
 }
@@ -207,7 +207,7 @@ export function createCore<Req>(
             } catch (err) {
                 if (err instanceof InternetDataError && err.kind === 'quota_exceeded' && err.result) {
                     logCapped(`[internetdata] a lookup raised quota_exceeded: ${err.message}. Requests fail `
-                        + 'open, with nothing attached, until the allowance is raised or the day rolls over.');
+                        + 'open, with nothing attached, until the quota resets or the plan changes.');
                 }
                 return {
                     ip: ip,
@@ -226,7 +226,7 @@ export function createCore<Req>(
             if (agent !== undefined && !result.isBogon && result.userAgent === undefined) {
                 report(options.onMissingField ?? 'warn', warn, 'allowBots sent the request\'s User-Agent, but '
                     + 'the answer carries no userAgent verdict, so no crawler is let through: a verdict needs '
-                    + 'every field, on a paid plan or a free key\'s full answers.');
+                    + 'every field, on a paid plan.');
             }
             const verified = claim !== undefined && (claim.agent === undefined
                 ? result.bot?.verified === true
@@ -355,7 +355,7 @@ function report(action: MissingFieldAction, warn: (message: string) => void, mes
     warn(message);
 }
 
-// A capped lookup repeats on every request until the allowance returns, so the log says so once a minute.
+// A capped lookup repeats on every request until the quota resets, so the log says so once a minute.
 function oncePerMinute(sink: (message: string) => void): (message: string) => void {
     let last = -Infinity;
     return (message) => {

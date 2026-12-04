@@ -1,5 +1,5 @@
-// A capped answer, the basics of a key past its allowance, ends with a new UTC day, a paid plan or a
-// raised cap, so it is cached for a minute at most rather than for the client's TTL. Each hit raises again.
+// A capped answer, the basics of a key past its quota, ends once the quota resets or the plan changes, so it
+// is cached for a minute at most rather than for the client's TTL. Each hit raises again.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -8,7 +8,7 @@ import { hasMembers } from './transport.js';
 export const LOOKUP_MEMBERS = [
     'ip', 'is_bogon', 'is_tor', 'is_relay', 'is_anycast', 'tor', 'relay', 'location', 'asn', 'hostname',
 ] as const;
-// A paid plan's, or a free key's full answers', per the spec, so an answer may lack one; a present one is
+// A paid plan's, per the spec, so an answer may lack one; a present one is
 // still what it was when the spec required it, never null: a flag a boolean, `company` and `abuse` an
 // object holding their own required members. Likewise `asn.type`.
 export const LOOKUP_NOT_NULL = [
