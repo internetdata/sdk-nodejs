@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.3.0 - 2026-12-05
+
+### Features
+
+- Read whether an address is an ISP proxy: isIspproxy and ispproxy ([`2a74a28`](https://github.com/internetdata/sdk-nodejs/commit/2a74a282bc9107f551091ade1abb452718291d17))
+
+### Fixes
+
+- Docs: a free key answers the basics on its quota, and examples pass a key ([`da40321`](https://github.com/internetdata/sdk-nodejs/commit/da40321aabe6e8e989e9f4f599537aab6f354ed8))
+- Docs: the client's doc comments no longer describe a client without a key ([`06a1fa8`](https://github.com/internetdata/sdk-nodejs/commit/06a1fa8a506b90da7c8f4f25c6709664778b2435))
+
 ## 3.2.0 - 2026-12-03
 
 ### Features
