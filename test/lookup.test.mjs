@@ -774,6 +774,43 @@ test('a bogon answer carries an empty reverse_ip', async () => {
     assert.deepEqual(r.hostedDomains, { total: 0, domains: [] });
 });
 
+// An ISP proxy is a paid plan's answer: `is_ispproxy` and `ispproxy` read as served, a free key's answer lacks both,
+// a bogon carries both empty, and a `confidence` the spec does not list yet comes back as served, as a bot's does.
+const ISP = data.lookup.find((c) => c.name === 'paid-every-detail').body;
+
+test('an ISP proxy reads as served, a free answer lacks it, and a bogon carries it empty', async () => {
+    assert.equal(ISP.is_ispproxy, true);
+    for (const result of await readTwice({ ...ISP, ip: IP })) {
+        assert.equal(result.isIspproxy, true);
+        assert.deepEqual(result.ispproxy, ISP.ispproxy);
+        assert.equal(result.raw.is_ispproxy, true);
+        assert.deepEqual(Object.keys(result.ispproxy).sort(),
+            ['confidence', 'first_seen', 'last_seen', 'provider', 'provider_name']);
+    }
+    for (const result of await readTwice(leanAnswer({}, true))) {
+        assert.equal('isIspproxy' in result, false);
+        assert.equal('ispproxy' in result, false);
+        assert.equal('is_ispproxy' in result.raw, false);
+        assert.equal('ispproxy' in result.raw, false);
+    }
+    const flagOff = { ...PAID, ip: IP, is_ispproxy: false, ispproxy: {} };
+    for (const result of await readTwice(flagOff)) {
+        assert.equal(result.isIspproxy, false);
+        assert.deepEqual(result.ispproxy, {});
+    }
+    const bogon = await new InternetData().lookup('10.0.0.1');
+    assert.equal(bogon.isIspproxy, false);
+    assert.deepEqual(bogon.ispproxy, {});
+    assert.equal(bogon.raw.is_ispproxy, false);
+    assert.deepEqual(bogon.raw.ispproxy, {});
+    for (const confidence of ['high', 'low', 'certain', '']) {
+        const answer = { ...ISP, ip: IP, ispproxy: { ...ISP.ispproxy, confidence: confidence } };
+        for (const result of await readTwice(answer)) {
+            assert.equal(result.ispproxy.confidence, confidence);
+        }
+    }
+});
+
 // The paid plan's flags a keyless answer lacks since 2026-11-26, seven of them and `is_bot`.
 const HELD = [
     'is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent',
@@ -800,6 +837,10 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'a hostname of 1': [look, { ...lookup, hostname: 1 }],
         'a tor detail of "x"': [look, { ...lookup, tor: 'x' }],
         'a cdn provider of 1': [look, { ...lookup, cdn: { ...lookup.cdn, provider: 1 } }],
+        'is_ispproxy as "yes"': [look, { ...lookup, is_ispproxy: 'yes' }],
+        'ispproxy as "x"': [look, { ...lookup, ispproxy: 'x' }],
+        'an ispproxy confidence of 1': [look, { ...lookup, ispproxy: { ...ISP.ispproxy, confidence: 1 } }],
+        'an ispproxy provider of 1': [look, { ...lookup, ispproxy: { ...ISP.ispproxy, provider: 1 } }],
         'dcproxy hits of "3"': [look, {
             ...lookup, dcproxy: { provider: '', provider_name: '', first_seen: '', last_seen: '', hits: '3',
                 hits_days_pct: 1, providers_num: 1 },
@@ -1052,6 +1093,7 @@ test('a seen day that is no full-date is a retried server_error', async () => {
     const lookupBodies = [
         data.lookup.find((c) => c.name === 'paid-full-shape').body,
         data.lookup.find((c) => c.name === 'paid-services').body,
+        ISP,
         {
             ...PAID, ip: IP, is_resproxy: true, is_pubproxy: true, is_ssh: true, is_smtp: true,
             resproxy: { provider: 'p', provider_name: 'P', ...day, hits: 7, hits_days_pct: 42, providers_num: 2 },
@@ -1156,8 +1198,8 @@ test('each checked lookup member list is every required member of its generated 
         }
     }
     // A detail object requires nothing, which is what lets `{}` stand under a false flag.
-    for (const name of ['ClassDetail', 'ProxyDetail', 'PubproxyDetail', 'CarrierDetail', 'SatelliteDetail',
-        'SshDetail', 'SmtpDetail', 'DnsResolverDetail', 'BitTorrentDetail', 'DisposableDetail', 'BotDetail']) {
+    for (const name of ['ClassDetail', 'ProxyDetail', 'IspproxyDetail', 'PubproxyDetail', 'CarrierDetail',
+        'SatelliteDetail', 'SshDetail', 'SmtpDetail', 'DnsResolverDetail', 'BitTorrentDetail', 'DisposableDetail', 'BotDetail']) {
         assert.deepEqual(required(name), [], name);
     }
 });
@@ -1168,7 +1210,8 @@ test('each lookup type table covers every member of its generated type', () => {
     const members = (name) => [...block(name).matchAll(/^ {4}([a-z][a-z0-9_]*)\??: /gm)].map((m) => m[1]).sort();
     const tables = {
         LookupResponse: shapes.LOOKUP_TYPES, ClassDetail: shapes.CLASS_DETAIL_TYPES,
-        ProxyDetail: shapes.PROXY_DETAIL_TYPES, PubproxyDetail: shapes.PUBPROXY_DETAIL_TYPES,
+        ProxyDetail: shapes.PROXY_DETAIL_TYPES, IspproxyDetail: shapes.ISPPROXY_DETAIL_TYPES,
+        PubproxyDetail: shapes.PUBPROXY_DETAIL_TYPES,
         CarrierDetail: shapes.CARRIER_DETAIL_TYPES, SatelliteDetail: shapes.SATELLITE_DETAIL_TYPES,
         SshDetail: shapes.SSH_DETAIL_TYPES, SmtpDetail: shapes.SMTP_DETAIL_TYPES,
         WebDetail: shapes.WEB_DETAIL_TYPES,

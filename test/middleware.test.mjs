@@ -76,6 +76,38 @@ test('an isBot condition blocks a bot and passes anything else', async () => {
     assert.deepEqual(missingMembers({ isBot: true }, bogon), []);
 });
 
+// `is_ispproxy` is a paid plan's, as `is_bot` is: a condition on it, or on a member of `ispproxy`, blocks an ISP
+// proxy's address and lets any other through, and on the basics, which lack both, it is a plan gap.
+test('an isIspproxy condition blocks an ISP proxy and passes anything else', async () => {
+    const isp = data.lookup.find((c) => c.name === 'paid-every-detail').body;
+    assert.equal(isp.is_ispproxy, true);
+    const cases = [[isp, true, []], [PAID, false, []], [FREE, false, ['isIspproxy']]];
+    for (const [body, blocked, missing] of cases) {
+        const result = await clientServing(body).lookup(body.ip);
+        assert.equal(matchesCondition({ isIspproxy: true }, result), blocked, body.ip);
+        assert.deepEqual(missingMembers({ isIspproxy: true }, result), missing, body.ip);
+    }
+    const served = await clientServing(isp).lookup(isp.ip);
+    assert.equal(matchesCondition({ ispproxy: { confidence: 'medium' } }, served), true);
+    assert.equal(matchesCondition({ ispproxy: { confidence: ['high', 'medium'] } }, served), true);
+    assert.equal(matchesCondition({ ispproxy: { confidence: 'low' } }, served), false);
+    const lacking = await clientServing(FREE).lookup(FREE.ip);
+    assert.deepEqual(missingMembers({ ispproxy: { confidence: 'high' } }, lacking), ['ispproxy']);
+    const bogon = await new InternetData().lookup('10.0.0.1');
+    assert.equal(matchesCondition({ isIspproxy: true }, bogon), false);
+    assert.deepEqual(missingMembers({ isIspproxy: true }, bogon), []);
+
+    const warnings = [];
+    const core = createCore({
+        client: clientServing(FREE), blockCondition: { isIspproxy: true }, onWarn: (m) => warnings.push(m),
+    }, defaultIpSelector);
+    assert.equal((await core.evaluate(req())).blocked, false);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /isIspproxy/);
+    const blocking = createCore({ client: clientServing(isp), blockCondition: { isIspproxy: true } }, defaultIpSelector);
+    assert.equal((await blocking.evaluate(req({}, isp.ip))).blocked, true);
+});
+
 // `company` and `abuse` are absent when the answer lacks them: a term on either is reported by the object's
 // name, whatever it names inside, and never matches, an empty value included. A member of either that the
 // answer carries is judged as before.

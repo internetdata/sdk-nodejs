@@ -6,8 +6,8 @@ import type {
     DomainBacklinks, DomainCompany, DomainDns, DomainHost as WireDomainHost, DomainIpRange, DomainIpRanges,
     DomainLookupResponse as WireDomainLookupResponse, DomainRedirects, DomainReverseIp, DomainReverseMx,
     DomainReverseNs, DomainWeb, DomainWebLinks, Download, Entitlement, EntitlementApikey,
-    EntitlementPlan, EntitlementUsage, HostedDomains, Location, LookupResponse as WireLookupResponse, ProxyDetail,
-    PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, Standing,
+    EntitlementPlan, EntitlementUsage, HostedDomains, IspproxyDetail, Location, LookupResponse as WireLookupResponse,
+    ProxyDetail, PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, Standing,
     UserAgentVerdict, WebDetail, Whois,
 } from './generated/types.gen.js';
 
@@ -18,8 +18,8 @@ export type {
     CohostedDomains, DisposableDetail, DnsAddressRecord, DnsCnameRecord, DnsMxRecord, DnsNsRecord, DnsResolverDetail,
     DomainBacklinks, DomainCompany, DomainDns, DomainIpRange, DomainIpRanges, DomainRedirects, DomainReverseIp,
     DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Download, Entitlement, EntitlementApikey,
-    EntitlementPlan, EntitlementUsage, HostedDomains, Location, ProxyDetail, PubproxyDetail, ReverseAsn, ReverseIp,
-    Rwhois, SatelliteDetail, SmtpDetail, SshDetail, Standing, UserAgentVerdict, WebDetail, Whois,
+    EntitlementPlan, EntitlementUsage, HostedDomains, IspproxyDetail, Location, ProxyDetail, PubproxyDetail, ReverseAsn,
+    ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, Standing, UserAgentVerdict, WebDetail, Whois,
 };
 
 /**
@@ -78,6 +78,12 @@ export interface Result {
     isResproxy?: boolean;
     isDcproxy?: boolean;
     isMobproxy?: boolean;
+    /**
+     * An ISP proxy: a proxy server in a datacenter, on address space an internet service provider registers or
+     * announces, so you can treat it apart from a datacenter proxy. On a paid plan, so it is `undefined` on a free
+     * key's answers; `ispproxy` says whose.
+     */
+    isIspproxy?: boolean;
     isPubproxy?: boolean;
     isHosting?: boolean;
     isCdn?: boolean;
@@ -114,6 +120,8 @@ export interface Result {
     resproxy?: ProxyDetail;
     dcproxy?: ProxyDetail;
     mobproxy?: ProxyDetail;
+    /** Whose ISP proxy it is and how sure the listing is. `{}` when `isIspproxy` is false. */
+    ispproxy?: IspproxyDetail;
     pubproxy?: PubproxyDetail;
     hosting?: ClassDetail;
     cdn?: ClassDetail;
@@ -239,16 +247,16 @@ export interface DomainResult {
 // undefined. A member the spec adds fails to compile here until it is named.
 const RESULT_NAMES: Record<keyof LookupResponse, Exclude<keyof Result, 'raw'>> = {
     ip: 'ip', is_bogon: 'isBogon', is_vpn: 'isVpn', is_tor: 'isTor', is_relay: 'isRelay',
-    is_resproxy: 'isResproxy', is_dcproxy: 'isDcproxy', is_mobproxy: 'isMobproxy', is_pubproxy: 'isPubproxy',
-    is_hosting: 'isHosting', is_cdn: 'isCdn', is_anycast: 'isAnycast', is_carrier: 'isCarrier',
-    is_satellite: 'isSatellite', is_ssh: 'isSsh', is_smtp: 'isSmtp', is_web: 'isWeb',
+    is_resproxy: 'isResproxy', is_dcproxy: 'isDcproxy', is_mobproxy: 'isMobproxy', is_ispproxy: 'isIspproxy',
+    is_pubproxy: 'isPubproxy', is_hosting: 'isHosting', is_cdn: 'isCdn', is_anycast: 'isAnycast',
+    is_carrier: 'isCarrier', is_satellite: 'isSatellite', is_ssh: 'isSsh', is_smtp: 'isSmtp', is_web: 'isWeb',
     is_dns_resolver: 'isDnsResolver', is_bittorrent: 'isBittorrent', is_bot: 'isBot', cap_reached: 'capReached',
     bot: 'bot', user_agent: 'userAgent',
     vpn: 'vpn', tor: 'tor', relay: 'relay', resproxy: 'resproxy', dcproxy: 'dcproxy', mobproxy: 'mobproxy',
-    pubproxy: 'pubproxy', hosting: 'hosting', cdn: 'cdn', carrier: 'carrier', satellite: 'satellite', ssh: 'ssh',
-    smtp: 'smtp', web: 'web', dns_resolver: 'dnsResolver', bittorrent: 'bittorrent', location: 'location',
-    asn: 'asn', company: 'company', hostname: 'hostname', abuse: 'abuse', whois: 'whois', rwhois: 'rwhois',
-    reverse_ip: 'reverseIp', hosted_domains: 'hostedDomains',
+    ispproxy: 'ispproxy', pubproxy: 'pubproxy', hosting: 'hosting', cdn: 'cdn', carrier: 'carrier',
+    satellite: 'satellite', ssh: 'ssh', smtp: 'smtp', web: 'web', dns_resolver: 'dnsResolver',
+    bittorrent: 'bittorrent', location: 'location', asn: 'asn', company: 'company', hostname: 'hostname',
+    abuse: 'abuse', whois: 'whois', rwhois: 'rwhois', reverse_ip: 'reverseIp', hosted_domains: 'hostedDomains',
 };
 
 const ASN_RESULT_NAMES: Record<keyof AsnLookupResponse, Exclude<keyof AsnResult, 'raw'>> = {

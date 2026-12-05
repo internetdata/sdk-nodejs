@@ -33,7 +33,7 @@ console.log(result.asn.name);           // the network announcing it
 
 ### On the Data plan
 
-The Data plan answers every field: `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_carrier`, `is_satellite` and the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent) as well, the company and its abuse contact, city-level location, the whois records, the detail behind each flag, and `user_agent` for a lookup that sends one. A lookup raises `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap ([a capped answer raises](#a-capped-answer-raises)).
+The Data plan answers every field: `is_vpn`, `is_hosting`, `is_cdn`, the five proxy flags, `is_bot`, `is_carrier`, `is_satellite` and the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent) as well, the company and its abuse contact, city-level location, the whois records, the detail behind each flag, and `user_agent` for a lookup that sends one. `is_ispproxy` and `ispproxy` mark an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy. A lookup raises `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap ([a capped answer raises](#a-capped-answer-raises)).
 
 ```js
 const result = await client.lookup('146.70.116.130');
@@ -371,7 +371,7 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-The basics, what a free key answers, leave out `isVpn`, `isHosting`, `isCdn`, the four proxy flags, `isBot`, `isCarrier`, `isSatellite` and the five service flags, the detail behind them, `userAgent`, `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location.city` and `asn.type`. The same answer would reach you as the `result` of a `CappedAnswerError`. A field the answer leaves out is `undefined`, which means "not in this answer" rather than "checked, and no": every one reads that way, the flags, `company` and `abuse` included, and `result.raw` has a member only when the API sent it.
+The basics, what a free key answers, leave out `isVpn`, `isHosting`, `isCdn`, the five proxy flags, `isBot`, `isCarrier`, `isSatellite` and the five service flags, the detail behind them, `userAgent`, `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location.city` and `asn.type`. The same answer would reach you as the `result` of a `CappedAnswerError`. A field the answer leaves out is `undefined`, which means "not in this answer" rather than "checked, and no": every one reads that way, the flags, `company` and `abuse` included, and `result.raw` has a member only when the API sent it.
 
 ```js
 result.isVpn ?? false            // when you only want the flag

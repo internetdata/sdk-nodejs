@@ -20,7 +20,7 @@ export type {
 } from './types.js';
 export type {
     Result, AsnResult, DomainResult, LookupResponse, AsnLookupResponse, DomainLookupResponse, ClassDetail,
-    ProxyDetail, PubproxyDetail, CarrierDetail, SatelliteDetail, SshDetail, SmtpDetail, WebDetail,
+    ProxyDetail, IspproxyDetail, PubproxyDetail, CarrierDetail, SatelliteDetail, SshDetail, SmtpDetail, WebDetail,
     DnsResolverDetail, BitTorrentDetail, BotDetail, UserAgentVerdict, Location, Asn, Company, AbuseContact, Whois, Rwhois, HostedDomains,
     ReverseIp, ReverseAsn, AsnPrefix, DomainDns, DnsAddressRecord, DnsMxRecord, DnsNsRecord, DnsCnameRecord, DomainIpRanges,
     DomainIpRange, DisposableDetail, DomainHost, CohostedDomains, DomainReverseIp, DomainReverseNs, DomainReverseMx,
