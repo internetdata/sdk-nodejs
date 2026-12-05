@@ -1,8 +1,8 @@
 // The published package looking an address, an AS and a domain up against the
 // live API: keyless on prod and staging, and on staging with the CI key, whose
-// organization is on the free plan, so its answer carries every field while the
-// organization's full answers for the UTC day last, and past them the call raises
-// quota_exceeded with the basics as its result.
+// organization is on the free plan, so its answer is the basics while the
+// organization's quota lasts, and past it a 429 without Retry-After, raised as
+// quota_exceeded: no answer, sent once and never retried.
 //
 // What a served answer must satisfy whatever the plan: every member the spec
 // requires; a member the plan leaves out is ABSENT, never false or empty; an
@@ -28,20 +28,25 @@ const STAGING_API = 'https://api-staging.internetdata.io';
 const PROBE = '146.70.116.130';
 
 const FLAGS = ['is_bogon', 'is_tor', 'is_relay', 'is_anycast'];
-// Paid plans and a free key's full answers only: absent from the basics, the eight flags, `company` and
-// `abuse` among them.
+// Paid plans only: absent from the basics, the proxy flags and the detail behind each, the service flags,
+// `company` and `abuse` among them.
 const PAID = [
-    'is_vpn', 'is_hosting', 'vpn', 'hosting', 'whois', 'rwhois', 'reverse_ip', 'hosted_domains', 'is_bot', 'is_carrier',
-    'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent', 'company', 'abuse',
+    'is_vpn', 'is_resproxy', 'is_dcproxy', 'is_mobproxy', 'is_ispproxy', 'is_pubproxy', 'is_hosting', 'is_cdn',
+    'is_bot', 'is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent',
+    'vpn', 'resproxy', 'dcproxy', 'mobproxy', 'ispproxy', 'pubproxy', 'hosting', 'cdn', 'bot', 'carrier', 'satellite',
+    'ssh', 'smtp', 'web', 'dns_resolver', 'bittorrent', 'company', 'abuse', 'whois', 'rwhois', 'reverse_ip',
+    'hosted_domains',
 ];
 const PAID_IN = { location: ['city', 'latitude'] };
 
 const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
+// A keyless client never retries, so a refusal is one request; a keyed one keeps the default, which a spent
+// quota must not trigger.
 function clientFor(baseUrl, key, onRequest = () => {}) {
     return new internetdata.InternetData({
         ...(baseUrl === undefined ? {} : { baseUrl: baseUrl }),
-        ...(key === '' ? {} : { apiKey: key }),
+        ...(key === '' ? { retries: 0 } : { apiKey: key }),
         fetch: async (...args) => {
             onRequest({ ...requestFacts(args, key), ips: await batchAddresses(args) });
             return fetch(...args);
@@ -59,8 +64,8 @@ async function batchAddresses(args) {
     return JSON.parse(await input.clone().text()).ips;
 }
 
-function assertBasics(result, label) {
-    assert.equal(result.ip, PROBE, label);
+function assertBasics(result, label, ip = PROBE) {
+    assert.equal(result.ip, ip, label);
     for (const flag of FLAGS) {
         assert.equal(typeof result[camel(flag)], 'boolean', `${label}: ${flag} is required`);
     }
@@ -77,23 +82,24 @@ function assertBasics(result, label) {
     assert.deepEqual(result.tor, result.isTor ? result.tor : {}, `${label}: tor is {} when is_tor is false`);
 }
 
-// The key's organization usually has its day's full lookups spent, so a keyed lookup either answers with every
-// field and `cap_reached` false, or raises quota_exceeded whose result is the basics with it true. Never a count
-// or a fixed field set: which one a run sees depends on how many lookups the day has had.
-async function fullOrCapped(call, label) {
-    let answer;
-    let capped;
+// The key's organization shares its quota with every CI run, so a keyed call either answers with the basics or
+// is refused because the quota is spent: a 429 without Retry-After, raised as quota_exceeded, with no answer.
+// Never a count or a fixed field set: which one a run sees depends on how many lookups the quota has had.
+function assertSpent(err, label) {
+    assert.ok(err instanceof internetdata.InternetDataError, `${label}: ${err}`);
+    assert.equal(err.kind, 'quota_exceeded', `${label}: ${err.message}`);
+    assert.equal(err.status, 429, label);
+    assert.equal(err.retryable, false, label);
+    assert.equal(err.result, undefined, `${label}: a spent quota carries no answer`);
+}
+
+async function basicsOrSpent(call, label) {
     try {
-        answer = await call();
+        return { answer: await call() };
     } catch (err) {
-        assert.ok(err instanceof internetdata.InternetDataError, `${label}: ${err}`);
-        assert.equal(err.kind, 'quota_exceeded', `${label}: ${err.message}`);
-        assert.equal(err.status, 200, label);
-        assert.equal(err.retryable, false, label);
-        assert.equal(err.result.capReached, true, `${label}: the error carries the answer with the basics`);
-        capped = err.result;
+        assertSpent(err, label);
+        return { spent: err };
     }
-    return { answer: answer, capped: capped };
 }
 
 for (const [env, baseUrl] of [['prod', undefined], ['staging', STAGING_API]]) {
@@ -174,30 +180,20 @@ test('a client on the API host authenticates at the apex', { skip: NOT_YET }, as
     assert.deepEqual(sent.map((f) => f.origin), ['https://staging.internetdata.io']);
 });
 
-test("the CI key's lookup has every field, or raises quota_exceeded with the basics", { skip: NO_KEY }, async () => {
+test("the CI key's lookup is the basics, or raises quota_exceeded once its quota is spent", { skip: NO_KEY }, async () => {
     const sent = [];
     const keyed = clientFor(STAGING_API, stagingKey(), (fact) => sent.push(fact));
 
-    const { answer, capped } = await fullOrCapped(() => keyed.lookup(PROBE), 'lookup');
+    const { answer } = await basicsOrSpent(() => keyed.lookup(PROBE), 'lookup');
 
     // Without this the answer is indistinguishable from a keyless one.
     assert.ok(sent.length > 0 && sent.every((f) => f.carriedKey), 'the key never reached the wire');
-    assert.equal(sent.length, 1, 'a capped answer is never retried');
-    assert.ok(!('trial_expired' in (answer ?? capped).raw), 'the API dropped trial_expired');
+    assert.equal(sent.length, 1, 'a spent quota is never retried');
     if (answer !== undefined) {
-        assert.equal(answer.ip, PROBE);
+        assertBasics(answer, 'keyed');
         assert.equal(answer.capReached, false, 'a returned answer is never the capped one');
         assert.equal(answer.raw.cap_reached, false);
-        for (const member of ['is_vpn', 'is_bot', 'company', 'abuse']) {
-            assert.ok(member in answer.raw, `${member} is served with the full answers`);
-        }
-        assert.equal('isVpn' in answer, true);
-    } else {
-        assert.equal(capped.ip, PROBE);
-        for (const member of PAID) {
-            assert.ok(!(member in capped.raw), `${member} is absent from the basics`);
-            assert.ok(!(camel(member) in capped), `${member} reads absent, never false or empty`);
-        }
+        assert.ok(!('trial_expired' in answer.raw), 'the API dropped trial_expired');
     }
 });
 
@@ -231,13 +227,12 @@ test("the CI key's batch of two is refused as a bad request, once", { skip: NO_K
 test("the CI key's batch of one is answered, or is its own quota_exceeded", { skip: NO_KEY }, async () => {
     const got = await clientFor(STAGING_API, stagingKey()).lookupBatch(['8.8.4.4']);
 
-    // The entry is the answer with every field, or its own quota_exceeded carrying the basics.
+    // The entry is the basics, or the quota's own refusal.
     const entry = got.get('8.8.4.4');
     if (entry instanceof internetdata.InternetDataError) {
-        assert.equal(entry.kind, 'quota_exceeded', entry.message);
-        assert.equal(entry.status, 200);
-        assert.equal(entry.result.capReached, true);
+        assertSpent(entry, 'batch entry');
     } else {
+        assertBasics(entry, 'batch entry', '8.8.4.4');
         assert.equal(entry.capReached, false);
     }
 });
