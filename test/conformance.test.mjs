@@ -253,6 +253,11 @@ function assertReads(r, c, body) {
             assert.ok(!(k in r[camel(o)]), `${c.name}: ${o}.${k} must be ABSENT, not empty or zero`);
         }
     }
+    for (const [o, members] of Object.entries(expected.presentIn ?? {})) {
+        for (const [k, v] of Object.entries(members)) {
+            assert.deepEqual(r[camel(o)]?.[k], v, `${c.name}: ${o}.${k} should be ${JSON.stringify(v)}`);
+        }
+    }
 }
 
 function assertRaises(err, c, raises) {
