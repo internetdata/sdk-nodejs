@@ -122,9 +122,11 @@ export interface MiddlewareOptions<Req> {
     /** Where warnings go. Defaults to `console.warn`. */
     onWarn?: (message: string) => void;
     /**
-     * Where error-level logs go. Defaults to `console.error`. A lookup that raises `quota_exceeded` with an
-     * answer attached (a `CappedAnswerError`, none today) is a failed lookup that fails open with nothing
-     * attached: it is logged here, once a minute at most.
+     * Where the error-level log of a spent quota goes. Defaults to `console.error`. A lookup that fails as
+     * `quota_exceeded`, a key past its quota (a 429) or an answer with `capReached` true (none is today), is
+     * a failed one: it fails open with nothing attached but the error, `failClosed` refuses it, and this is
+     * told at most once a minute per middleware, whatever the number of requests it fails. A failure that is
+     * not a spent quota logs nothing here.
      */
     onError?: (message: string) => void;
 }
@@ -174,7 +176,7 @@ export function createCore<Req>(
         retries: options.retries ?? 0,
     };
     const warn = onceEach(options.onWarn ?? ((message) => console.warn(message)));
-    const logCapped = oncePerMinute(options.onError ?? ((message) => console.error(message)));
+    const logSpent = oncePerMinute(options.onError ?? ((message) => console.error(message)));
     const agents = allowBots ? crawlerAgents() : undefined;
 
     return {
@@ -205,9 +207,11 @@ export function createCore<Req>(
             try {
                 result = await client.lookup(ip, agent === undefined ? lookupOptions : { ...lookupOptions, userAgent: agent });
             } catch (err) {
-                if (err instanceof InternetDataError && err.kind === 'quota_exceeded' && err.result) {
-                    logCapped(`[internetdata] a lookup raised quota_exceeded: ${err.message}. Requests fail `
-                        + 'open, with nothing attached, until the quota resets or the plan changes.');
+                if (err instanceof InternetDataError && err.kind === 'quota_exceeded') {
+                    logSpent(`[internetdata] a lookup raised quota_exceeded: ${err.message}. `
+                        + 'The lookup of this visitor was treated as failed and the request '
+                        + (options.failClosed === true ? 'refused' : 'let through')
+                        + ', with nothing attached, until the quota resets or the plan changes.');
                 }
                 return {
                     ip: ip,
@@ -355,12 +359,12 @@ function report(action: MissingFieldAction, warn: (message: string) => void, mes
     warn(message);
 }
 
-// A capped lookup repeats on every request until the quota resets, so the log says so once a minute.
+// A key past its quota is refused on every request until the quota resets, so the log says so once a minute.
 function oncePerMinute(sink: (message: string) => void): (message: string) => void {
     let last = -Infinity;
     return (message) => {
         const now = Date.now();
-        if (now - last < CAPPED_LOG_INTERVAL_MS) {
+        if (now - last < SPENT_LOG_INTERVAL_MS) {
             return;
         }
         last = now;
@@ -368,7 +372,7 @@ function oncePerMinute(sink: (message: string) => void): (message: string) => vo
     };
 }
 
-const CAPPED_LOG_INTERVAL_MS = 60_000;
+const SPENT_LOG_INTERVAL_MS = 60_000;
 
 // A misconfiguration is the same on every request, so saying so once is a
 // warning and saying so a million times is an outage of its own.

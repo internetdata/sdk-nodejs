@@ -458,15 +458,135 @@ test('a capped answer logs at error level by default, once per middleware', asyn
     assert.equal(warned.mock.callCount(), 0);
 });
 
-test('only a capped answer is logged: a keyless day spent and a rate limit are not', async () => {
+function clientAnswering(respond) {
+    return new InternetData({
+        retries: 0, cache: false,
+        fetch: async () => {
+            const [status, headers, body] = respond();
+            return new Response(JSON.stringify(body), {
+                status: status, headers: { 'content-type': 'application/json', ...headers },
+            });
+        },
+    });
+}
+
+// A spent quota is a 429 with no Retry-After and no answer (the corpus's quotaSpent), the capped lookup's
+// twin: nothing attached, open unless failClosed, and one error-level log naming quota_exceeded a minute
+// per middleware, the capped one's limit shared.
+test('a spent quota fails open, refuses under failClosed, and logs once a minute', async (t) => {
+    const q = data.middleware.quotaSpent;
+    t.after(() => mock.timers.reset());
+    mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+    const client = clientAnswering(() => [q.status, q.headers, q.body]);
     const logs = [];
-    for (const [status, headers] of [[429, {}], [429, { 'retry-after': '30' }], [500, {}]]) {
-        const failing = new InternetData({
-            retries: 0, cache: false,
-            fetch: async () => new Response(JSON.stringify({ error: 'no' }), { status: status, headers: headers }),
-        });
-        const core = createCore({ client: failing, onError: (m) => logs.push(m) }, defaultIpSelector);
-        assert.equal((await core.evaluate(req())).blocked, false);
+    const open = createCore({
+        client: client, blockCondition: toIdiom(q.condition), onError: (m) => logs.push(m),
+    }, defaultIpSelector);
+
+    for (let i = 0; i < 25; i++) {
+        const out = await open.evaluate(req());
+        assert.equal(out.blocked, !q.expect.failOpen.passes);
+        assert.equal(out.result, undefined, 'nothing is attached as an answer');
+        assert.equal(out.error.kind, 'quota_exceeded');
+        assert.equal(out.error.status, 429);
+    }
+    assert.equal(logs.length, 1, 'one log however many requests fail open');
+    assert.match(logs[0], new RegExp(q.expect.log.names));
+
+    mock.timers.tick(q.expect.log.atMostPerSeconds * 1000 - 1);
+    await open.evaluate(req());
+    assert.equal(logs.length, 1);
+    mock.timers.tick(1);
+    await open.evaluate(req());
+    await open.evaluate(req());
+    assert.equal(logs.length, 2, 'a second log once the minute is out');
+
+    const closedLogs = [];
+    const closed = createCore({
+        client: client, blockCondition: toIdiom(q.condition), failClosed: true,
+        onError: (m) => closedLogs.push(m),
+    }, defaultIpSelector);
+    const refused = await closed.evaluate(req());
+    assert.equal(refused.blocked, !q.expect.failClosed.passes);
+    assert.equal(refused.result, undefined);
+    assert.equal(closedLogs.length, 1);
+    assert.match(closedLogs[0], /refused/);
+});
+
+test('a spent quota and a capped answer share the one log a minute, in either order', async (t) => {
+    const q = data.middleware.quotaSpent;
+    const capped = data.middleware.capped;
+    t.after(() => mock.timers.reset());
+    mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+    const modes = {
+        spent: () => [q.status, q.headers, q.body],
+        capped: () => [200, {}, capped.body],
+    };
+    let mode = 'spent';
+    const client = clientAnswering(() => modes[mode]());
+
+    for (const order of [['spent', 'capped'], ['capped', 'spent']]) {
+        const logs = [];
+        const core = createCore({ client: client, onError: (m) => logs.push(m) }, defaultIpSelector);
+        for (const next of order) {
+            mode = next;
+            const out = await core.evaluate(req());
+            assert.equal(out.error.kind, 'quota_exceeded', order.join(' then '));
+            assert.equal(out.blocked, false, order.join(' then '));
+            assert.equal(logs.length, 1, `${order.join(' then ')}: after ${next}: ${logs.join('; ')}`);
+        }
+        mock.timers.tick(60_000);
+    }
+});
+
+test('a spent quota logs at error level by default, once per middleware', async (t) => {
+    const q = data.middleware.quotaSpent;
+    const logged = t.mock.method(console, 'error', () => {});
+    const warned = t.mock.method(console, 'warn', () => {});
+    const client = clientAnswering(() => [q.status, q.headers, q.body]);
+    const one = createCore({ client: client }, defaultIpSelector);
+    const other = createCore({ client: client }, defaultIpSelector);
+
+    await one.evaluate(req());
+    await one.evaluate(req());
+    await other.evaluate(req());
+
+    assert.equal(logged.mock.callCount(), 2, 'each middleware logs for itself');
+    assert.match(String(logged.mock.calls[0].arguments[0]), /quota_exceeded/);
+    assert.equal(warned.mock.callCount(), 0);
+});
+
+test('only a spent quota is logged: no other failure is, nor does it use up the minute', async () => {
+    const q = data.middleware.quotaSpent;
+    const modes = {
+        serverError: () => [500, {}, { error: 'boom' }],
+        rateLimited: () => [429, { 'retry-after': '30' }, { error: 'too many requests' }],
+        unauthorized: () => [401, {}, { error: 'bad key' }],
+        spent: () => [q.status, q.headers, q.body],
+    };
+    let mode = 'serverError';
+    const logs = [];
+    const core = createCore({
+        client: clientAnswering(() => modes[mode]()), onError: (m) => logs.push(m),
+    }, defaultIpSelector);
+
+    for (const other of ['serverError', 'rateLimited', 'unauthorized']) {
+        mode = other;
+        const out = await core.evaluate(req());
+        assert.notEqual(out.error.kind, 'quota_exceeded', other);
+        assert.equal(out.blocked, false, other);
     }
     assert.deepEqual(logs, []);
+
+    mode = 'spent';
+    await core.evaluate(req());
+    assert.equal(logs.length, 1, 'the first spent quota still logs at once');
+
+    const hung = new InternetData({ retries: 0, cache: false, fetch: () => new Promise(() => {}) });
+    const timeouts = [];
+    const slow = createCore({
+        client: hung, timeoutMs: 50, onError: (m) => timeouts.push(m),
+    }, defaultIpSelector);
+    assert.equal((await slow.evaluate(req())).error.kind, 'network');
+    assert.deepEqual(timeouts, []);
 });
