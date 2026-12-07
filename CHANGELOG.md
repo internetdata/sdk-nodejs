@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.4.0 - 2026-12-07
+
+### Fixes
+
+- Middleware: log a spent quota (429 quota_exceeded) once a minute ([`fada34f`](https://github.com/internetdata/sdk-nodejs/commit/fada34fc9c8b60b37c34ef6c289f476eb8a717ad))
+- Spec 2026.12.06: is_pubproxy names its 90-day window; list and downloads document a 503 ([`f10783d`](https://github.com/internetdata/sdk-nodejs/commit/f10783ddcb32bd03e57eae7f29b47bcde3c6b6fc))
+
 ## 3.3.0 - 2026-12-05
 
 ### Features
