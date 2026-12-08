@@ -505,20 +505,10 @@ test('a client without a base URL looks up at the API host and signs in at the a
     ]);
 });
 
-test('the oauth host is the base URL apex, and any other base URL as given', async () => {
-    const cases = [
-        ['https://api-staging.internetdata.io', 'https://staging.internetdata.io'],
-        ['https://api-staging.internetdata.io//', 'https://staging.internetdata.io'],
-        ['https://API.internetdata.io', 'https://internetdata.io'],
-        ['https://api.example.test:8443', 'https://example.test:8443'],
-        ['http://api-dev.example.test', 'http://dev.example.test'],
-        ['https://internetdata.io', 'https://internetdata.io'],
-        ['https://staging.internetdata.io', 'https://staging.internetdata.io'],
-        ['http://127.0.0.1:8080', 'http://127.0.0.1:8080'],
-        ['https://apis.example.test', 'https://apis.example.test'],
-        ['https://proxy.example.test/api.internetdata.io', 'https://proxy.example.test/api.internetdata.io'],
-    ];
-    for (const [baseUrl, apex] of cases) {
+test('the oauth host is the base URL apex, and any other base URL as given, as the corpus says', async () => {
+    const cases = data.oauth.apex.cases;
+    assert.ok(cases.length >= 12);
+    for (const { baseUrl, apex } of cases) {
         const stub = urlRecordingFetch();
         const client = new InternetData({ baseUrl: baseUrl, fetch: stub.fetch });
         await client.lookup(IP);
