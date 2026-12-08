@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.4.1 - 2026-12-08
+
+### Fixes
+
+- Middleware: allowBots sends the User-Agent of 36 more named crawlers ([`2a72865`](https://github.com/internetdata/sdk-nodejs/commit/2a72865b8ea1012f59f81372ca0cb8659a1f1695))
+
 ## 3.4.0 - 2026-12-07
 
 ### Fixes
