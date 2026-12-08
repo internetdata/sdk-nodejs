@@ -15207,12 +15207,12 @@
           "apex": "https://internetdata.io"
         },
         {
-          "baseUrl": "https://api-staging.internetdata.io",
-          "apex": "https://staging.internetdata.io"
+          "baseUrl": "https://api-qa.example.test",
+          "apex": "https://qa.example.test"
         },
         {
-          "baseUrl": "https://api-staging.internetdata.io//",
-          "apex": "https://staging.internetdata.io"
+          "baseUrl": "https://api-qa.example.test//",
+          "apex": "https://qa.example.test"
         },
         {
           "baseUrl": "https://API.internetdata.io/",
@@ -15231,8 +15231,8 @@
           "apex": "https://internetdata.io"
         },
         {
-          "baseUrl": "https://staging.internetdata.io",
-          "apex": "https://staging.internetdata.io"
+          "baseUrl": "https://qa.example.test",
+          "apex": "https://qa.example.test"
         },
         {
           "baseUrl": "http://127.0.0.1:8080",
