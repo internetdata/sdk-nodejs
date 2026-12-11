@@ -741,6 +741,48 @@ test('a paid domain answer carries its hosting, home page and linking domains; a
     }
 });
 
+// The ranges of a company with two domains: each domain it is listed under, with its own counts, and each range's
+// domain where the answer names one. An answer without them reads absence, never an empty list or "".
+const GROUPED_RANGES = {
+    domain: 'example.com', redirects_to: '', total: 3, ipv4: 768,
+    domains: [
+        { domain: 'example.com', total: 2, ipv4: 512 },
+        { domain: 'example.net', total: 1, ipv4: 256 },
+    ],
+    ranges: [
+        { range: '192.0.2.0/24', name: 'EXAMPLE-NET', country: 'US', domain: 'example.com' },
+        { range: '198.51.100.0/24', name: 'EXAMPLE-NET', country: 'US', domain: 'example.com' },
+        { range: '203.0.113.0/24', name: 'EXAMPLE-TWO', country: 'US' },
+    ],
+};
+
+test('a paid domain answer reads the domains its ip_ranges are listed under, and each range\'s domain', async () => {
+    const answer = { ...DOMAIN_PAID, ip_ranges: GROUPED_RANGES };
+    const result = await rawClient(body(JSON.stringify(answer))).client.lookupDomain('example.com');
+    assert.deepEqual(result.ipRanges.domains, GROUPED_RANGES.domains);
+    assert.equal(result.ipRanges.domains.length, 2);
+    assert.equal(result.ipRanges.domains[1].domain, 'example.net');
+    assert.equal(result.ipRanges.domains[1].total, 1);
+    assert.equal(result.ipRanges.domains[1].ipv4, 256);
+    assert.deepEqual(result.ipRanges.ranges.map((r) => r.domain), ['example.com', 'example.com', undefined]);
+    assert.equal('domain' in result.ipRanges.ranges[2], false);
+    assert.deepEqual(result.ipRanges, GROUPED_RANGES);
+    assert.deepEqual(result.raw.ip_ranges, GROUPED_RANGES);
+});
+
+test('a paid domain answer without ip_ranges.domains or a range\'s domain reads them absent', async () => {
+    const result = await rawClient(body(JSON.stringify(DOMAIN_PAID))).client.lookupDomain('example.com');
+    assert.equal('domains' in result.ipRanges, false);
+    assert.equal(result.ipRanges.domains, undefined);
+    assert.equal('domain' in result.ipRanges.ranges[0], false);
+    assert.equal(result.ipRanges.ranges[0].domain, undefined);
+    assert.equal(result.ipRanges.total, DOMAIN_PAID.ip_ranges.total);
+    // An empty list is the answer's own, and stays one.
+    const empty = { ...DOMAIN_PAID, ip_ranges: { ...DOMAIN_PAID.ip_ranges, domains: [] } };
+    const read = await rawClient(body(JSON.stringify(empty))).client.lookupDomain('example.com');
+    assert.deepEqual(read.ipRanges.domains, []);
+});
+
 // The members that replace hosted_domains and cohosted_domains come back beside them, the old ones as before.
 test('a paid answer carries reverse IP and reverse ASN beside the deprecated hosted_domains', async () => {
     const address = await rawClient(body(JSON.stringify({ ...PAID, ip: IP }))).client.lookup(IP);
@@ -891,6 +933,45 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'dns without cname': [domain, { ...DOMAIN_PAID, dns: without(DOMAIN_PAID.dns, 'cname') }],
         'ip_ranges ipv4 of "256"': [domain, {
             ...DOMAIN_PAID, ip_ranges: { ...DOMAIN_PAID.ip_ranges, ipv4: '256' },
+        }],
+        'ip_ranges ranges of [null]': [domain, { ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, ranges: [null] } }],
+        'an ip_ranges range without name': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, ranges: [without(GROUPED_RANGES.ranges[0], 'name')] },
+        }],
+        'an ip_ranges range name of 1': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, ranges: [{ ...GROUPED_RANGES.ranges[0], name: 1 }] },
+        }],
+        'an ip_ranges range domain of 5': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, ranges: [{ ...GROUPED_RANGES.ranges[0], domain: 5 }] },
+        }],
+        'ip_ranges domains of {}': [domain, { ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, domains: {} } }],
+        'ip_ranges domains of "example.com"': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, domains: 'example.com' },
+        }],
+        'ip_ranges domains of [null]': [domain, { ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, domains: [null] } }],
+        'ip_ranges domains of ["example.com"]': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, domains: ['example.com'] },
+        }],
+        'an ip_ranges domains entry without domain': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, domains: [without(GROUPED_RANGES.domains[0], 'domain')] },
+        }],
+        'an ip_ranges domains entry without total': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, domains: [without(GROUPED_RANGES.domains[0], 'total')] },
+        }],
+        'an ip_ranges domains entry without ipv4': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, domains: [without(GROUPED_RANGES.domains[0], 'ipv4')] },
+        }],
+        'an ip_ranges domains entry domain of 5': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, domains: [{ ...GROUPED_RANGES.domains[0], domain: 5 }] },
+        }],
+        'an ip_ranges domains entry total of "2"': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, domains: [{ ...GROUPED_RANGES.domains[0], total: '2' }] },
+        }],
+        'an ip_ranges domains entry ipv4 of 1.5': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, domains: [{ ...GROUPED_RANGES.domains[0], ipv4: 1.5 }] },
+        }],
+        'an ip_ranges domains entry total of null': [domain, {
+            ...DOMAIN_PAID, ip_ranges: { ...GROUPED_RANGES, domains: [{ ...GROUPED_RANGES.domains[0], total: null }] },
         }],
         'disposable providers of [1]': [domain, {
             ...DOMAIN_PAID, disposable: { confidence: 'high', providers: [1], first_seen: '', last_seen: '' },
@@ -1167,7 +1248,8 @@ test('each checked lookup member list is every required member of its generated 
         DomainLookupResponse: shapes.DOMAIN_LOOKUP_MEMBERS, DomainDns: shapes.DOMAIN_DNS_MEMBERS,
         DnsAddressRecord: shapes.DNS_ADDRESS_RECORD_MEMBERS, DnsMxRecord: shapes.DNS_MX_RECORD_MEMBERS,
         DnsNsRecord: shapes.DNS_NS_RECORD_MEMBERS, DnsCnameRecord: shapes.DNS_CNAME_RECORD_MEMBERS,
-        DomainIpRanges: shapes.DOMAIN_IP_RANGES_MEMBERS, DomainIpRange: shapes.DOMAIN_IP_RANGE_MEMBERS,
+        DomainIpRanges: shapes.DOMAIN_IP_RANGES_MEMBERS, DomainIpRangesDomain: shapes.DOMAIN_IP_RANGES_DOMAIN_MEMBERS,
+        DomainIpRange: shapes.DOMAIN_IP_RANGE_MEMBERS,
         DomainHost: shapes.DOMAIN_HOST_MEMBERS, CohostedDomains: shapes.COHOSTED_DOMAINS_MEMBERS,
         DomainReverseIp: shapes.DOMAIN_REVERSE_IP_MEMBERS, DomainReverseNs: shapes.DOMAIN_REVERSE_NS_MEMBERS,
         DomainReverseMx: shapes.DOMAIN_REVERSE_MX_MEMBERS, DomainCompany: shapes.DOMAIN_COMPANY_MEMBERS,
@@ -1215,6 +1297,7 @@ test('each lookup type table covers every member of its generated type', () => {
         DomainDns: shapes.DOMAIN_DNS_TYPES, DnsAddressRecord: shapes.DNS_ADDRESS_RECORD_TYPES,
         DnsMxRecord: shapes.DNS_MX_RECORD_TYPES, DnsNsRecord: shapes.DNS_NS_RECORD_TYPES,
         DnsCnameRecord: shapes.DNS_CNAME_RECORD_TYPES, DomainIpRanges: shapes.DOMAIN_IP_RANGES_TYPES,
+        DomainIpRangesDomain: shapes.DOMAIN_IP_RANGES_DOMAIN_TYPES,
         DomainIpRange: shapes.DOMAIN_IP_RANGE_TYPES, DisposableDetail: shapes.DISPOSABLE_DETAIL_TYPES,
         DomainHost: shapes.DOMAIN_HOST_TYPES, CohostedDomains: shapes.COHOSTED_DOMAINS_TYPES,
         DomainReverseIp: shapes.DOMAIN_REVERSE_IP_TYPES, DomainReverseNs: shapes.DOMAIN_REVERSE_NS_TYPES,

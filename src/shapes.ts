@@ -48,6 +48,7 @@ export const DNS_MX_RECORD_MEMBERS = ['priority', 'host', 'last_seen'] as const;
 export const DNS_NS_RECORD_MEMBERS = ['host', 'last_seen'] as const;
 export const DNS_CNAME_RECORD_MEMBERS = ['target', 'last_seen'] as const;
 export const DOMAIN_IP_RANGES_MEMBERS = ['domain', 'redirects_to', 'total', 'ipv4', 'ranges'] as const;
+export const DOMAIN_IP_RANGES_DOMAIN_MEMBERS = ['domain', 'total', 'ipv4'] as const;
 export const DOMAIN_IP_RANGE_MEMBERS = ['range', 'name', 'country'] as const;
 export const DOMAIN_HOST_MEMBERS = ['ip', 'asn'] as const;
 export const DOMAIN_REVERSE_IP_MEMBERS = ['ip', 'total', 'domains'] as const;
@@ -206,10 +207,13 @@ export const DNS_MX_RECORD_TYPES: Record<string, Kind> = {
 export const DNS_NS_RECORD_TYPES: Record<string, Kind> = { host: 'string', last_seen: 'date' };
 export const DNS_CNAME_RECORD_TYPES: Record<string, Kind> = { target: 'string', last_seen: 'date' };
 export const DOMAIN_IP_RANGES_TYPES: Record<string, Kind> = {
-    domain: 'string', redirects_to: 'string', total: 'integer', ipv4: 'integer', ranges: 'array',
+    domain: 'string', redirects_to: 'string', total: 'integer', ipv4: 'integer', domains: 'array', ranges: 'array',
+};
+export const DOMAIN_IP_RANGES_DOMAIN_TYPES: Record<string, Kind> = {
+    domain: 'string', total: 'integer', ipv4: 'integer',
 };
 export const DOMAIN_IP_RANGE_TYPES: Record<string, Kind> = {
-    range: 'string', name: 'string', country: 'string',
+    range: 'string', name: 'string', country: 'string', domain: 'string',
 };
 export const DOMAIN_HOST_TYPES: Record<string, Kind> = { ip: 'string', asn: 'object' };
 export const DOMAIN_REVERSE_IP_TYPES: Record<string, Kind> = { ip: 'string', total: 'integer', domains: 'array' };
@@ -397,6 +401,7 @@ export function isDomainLookup(data: unknown): boolean {
             && every(dns['ns'], (r) => typed(r, DNS_NS_RECORD_MEMBERS, DNS_NS_RECORD_TYPES))
             && every(dns['cname'], (r) => typed(r, DNS_CNAME_RECORD_MEMBERS, DNS_CNAME_RECORD_TYPES)))
         && optional(data['ip_ranges'], (ranges) => typed(ranges, DOMAIN_IP_RANGES_MEMBERS, DOMAIN_IP_RANGES_TYPES)
+            && lists(ranges, 'domains', (d) => typed(d, DOMAIN_IP_RANGES_DOMAIN_MEMBERS, DOMAIN_IP_RANGES_DOMAIN_TYPES))
             && every(ranges['ranges'], (r) => typed(r, DOMAIN_IP_RANGE_MEMBERS, DOMAIN_IP_RANGE_TYPES)))
         && optional(data['disposable'], (d) => typed(d, [], DISPOSABLE_DETAIL_TYPES)
             && lists(d, 'providers', isString))

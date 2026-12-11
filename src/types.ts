@@ -4,8 +4,8 @@ import type {
     Database, DatabaseFormat, DatabaseMetadata, DatabaseMetadataColumn, DatabaseVersion, DbChecksums,
     CohostedDomains, DisposableDetail, DnsAddressRecord, DnsCnameRecord, DnsMxRecord, DnsNsRecord, DnsResolverDetail,
     DomainBacklinks, DomainCompany, DomainDns, DomainHost as WireDomainHost, DomainIpRange, DomainIpRanges,
-    DomainLookupResponse as WireDomainLookupResponse, DomainRedirects, DomainReverseIp, DomainReverseMx,
-    DomainReverseNs, DomainWeb, DomainWebLinks, Download, Entitlement, EntitlementApikey,
+    DomainIpRangesDomain, DomainLookupResponse as WireDomainLookupResponse, DomainRedirects, DomainReverseIp,
+    DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Download, Entitlement, EntitlementApikey,
     EntitlementPlan, EntitlementUsage, HostedDomains, IspproxyDetail, Location, LookupResponse as WireLookupResponse,
     ProxyDetail, PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, Standing,
     UserAgentVerdict, WebDetail, Whois,
@@ -16,10 +16,11 @@ export type {
     ClassDetail, Company,
     Database, DatabaseFormat, DatabaseMetadata, DatabaseMetadataColumn, DatabaseVersion, DbChecksums,
     CohostedDomains, DisposableDetail, DnsAddressRecord, DnsCnameRecord, DnsMxRecord, DnsNsRecord, DnsResolverDetail,
-    DomainBacklinks, DomainCompany, DomainDns, DomainIpRange, DomainIpRanges, DomainRedirects, DomainReverseIp,
-    DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Download, Entitlement, EntitlementApikey,
-    EntitlementPlan, EntitlementUsage, HostedDomains, IspproxyDetail, Location, ProxyDetail, PubproxyDetail, ReverseAsn,
-    ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, Standing, UserAgentVerdict, WebDetail, Whois,
+    DomainBacklinks, DomainCompany, DomainDns, DomainIpRange, DomainIpRanges, DomainIpRangesDomain, DomainRedirects,
+    DomainReverseIp, DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Download, Entitlement,
+    EntitlementApikey, EntitlementPlan, EntitlementUsage, HostedDomains, IspproxyDetail, Location, ProxyDetail,
+    PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, Standing, UserAgentVerdict,
+    WebDetail, Whois,
 };
 
 /**
