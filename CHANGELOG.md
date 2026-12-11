@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.5.0 - 2026-12-11
+
+### Features
+
+- Middleware: warn at build of an option it does not read ([`7354f61`](https://github.com/internetdata/sdk-nodejs/commit/7354f618a7bf83790293ef921b2aaf934a5e20fc))
+- Read the domains an organization's IP ranges are listed under: ip_ranges.domains and a range's domain ([`f6e05c2`](https://github.com/internetdata/sdk-nodejs/commit/f6e05c2804e035a8bfa86f6ed1f2a381e190f15a))
+- Middleware: allowBots sends the User-Agent of 9 more named crawlers ([`00a9c07`](https://github.com/internetdata/sdk-nodejs/commit/00a9c073970ca974216eb386a46d52d63b1142b8))
+- Five more crawler terms, and five more OAuth host test vectors ([`4592e8c`](https://github.com/internetdata/sdk-nodejs/commit/4592e8cafc1718021fc3e3f5e8ef3ed5ce32c89d))
+- Middleware: allowBots sends the User-Agent of 5 more named crawlers ([`ae89c83`](https://github.com/internetdata/sdk-nodejs/commit/ae89c83aa3a2ac91e404e620ce32eadd5eb9558c))
+
 ## 3.4.1 - 2026-12-08
 
 ### Fixes
