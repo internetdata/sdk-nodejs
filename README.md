@@ -365,7 +365,7 @@ const registration = await client.oauth.register(['http://127.0.0.1:8765/callbac
 });
 ```
 
-Each redirect URI must be https on a public host name, or http on a loopback address, which then matches any port. Nothing is kept until a person approves the client, so an app with no client ID saved can simply register again.
+Each redirect URI must be https on a public host name, or http on a loopback address, which then matches any port. Nothing is kept until a person approves the client, so an app with no client ID saved can register again.
 
 `createPkce` and `pkceChallenge` hash with `node:crypto`, so they need Node.js 22.3 or newer. They and `database.download` are the only calls that need Node.js: the rest of the client, and `@internetdata/internetdata/middleware`, run on an Edge runtime too.
 
