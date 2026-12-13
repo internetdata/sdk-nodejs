@@ -771,14 +771,20 @@ test('a paid domain answer reads the domains its ip_ranges are listed under, and
 });
 
 test('a paid domain answer without ip_ranges.domains or a range\'s domain reads them absent', async () => {
-    const result = await rawClient(body(JSON.stringify(DOMAIN_PAID))).client.lookupDomain('example.com');
+    // The corpus's answer carries both, so the answer here is a copy with them deleted.
+    const ungrouped = structuredClone(DOMAIN_PAID);
+    delete ungrouped.ip_ranges.domains;
+    for (const range of ungrouped.ip_ranges.ranges) delete range.domain;
+    assert.equal('domains' in ungrouped.ip_ranges, false);
+    assert.equal(ungrouped.ip_ranges.ranges.some((range) => 'domain' in range), false);
+    const result = await rawClient(body(JSON.stringify(ungrouped))).client.lookupDomain('example.com');
     assert.equal('domains' in result.ipRanges, false);
     assert.equal(result.ipRanges.domains, undefined);
     assert.equal('domain' in result.ipRanges.ranges[0], false);
     assert.equal(result.ipRanges.ranges[0].domain, undefined);
     assert.equal(result.ipRanges.total, DOMAIN_PAID.ip_ranges.total);
     // An empty list is the answer's own, and stays one.
-    const empty = { ...DOMAIN_PAID, ip_ranges: { ...DOMAIN_PAID.ip_ranges, domains: [] } };
+    const empty = { ...ungrouped, ip_ranges: { ...ungrouped.ip_ranges, domains: [] } };
     const read = await rawClient(body(JSON.stringify(empty))).client.lookupDomain('example.com');
     assert.deepEqual(read.ipRanges.domains, []);
 });
