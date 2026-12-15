@@ -31,8 +31,8 @@ export type Asn = Omit<WireAsn, 'country' | 'rpki_status'> & Partial<Pick<WireAs
 
 /**
  * A lookup's answer as it came off the wire. `is_bot`, the seven flags from `is_carrier` to
- * `is_bittorrent`, `company` and `abuse` are on a paid plan: a free key's answers lack all
- * ten.
+ * `is_bittorrent`, `company` and `abuse` are on a paid plan that includes them: a free key's answers
+ * lack all ten.
  */
 export type LookupResponse = Omit<WireLookupResponse, 'asn'> & { asn: Asn };
 
@@ -142,18 +142,18 @@ export interface Result {
     location: Location;
     asn: Asn;
     /**
-     * Who uses the address. On a paid plan: a free key's answers lack it, and it reads
+     * Who uses the address. On a paid plan that includes it: a free key's answers lack it, and it reads
      * `undefined` there. `raw` has it only when the API sent it, and a `blockCondition` naming a member of it
      * is reported as a plan gap, as `company`, when the answer lacks it.
      */
     company?: Company;
     /** The name the address's reverse DNS (PTR) record points to, empty when it has none. */
     hostname: string;
-    /** Where to report abuse. On a paid plan, `undefined` on a free key's answers. */
+    /** Where to report abuse. On a paid plan that includes it, `undefined` on a free key's answers. */
     abuse?: AbuseContact;
     whois?: Whois;
     rwhois?: Rwhois;
-    /** The registered domains resolving to the address, how many and the 10 most popular: a paid plan's. */
+    /** The registered domains resolving to the address, how many and the 10 most popular: on a paid plan that includes it. */
     reverseIp?: ReverseIp;
     /** @deprecated `reverseIp` under its former name, the same object, served until the next major version. */
     hostedDomains?: HostedDomains;
@@ -188,7 +188,7 @@ export interface AsnResult {
     peers?: number[];
     numDownstreams?: number;
     downstreams?: number[];
-    /** The registered domains the AS hosts, how many and the 10 most popular: a paid plan's. */
+    /** The registered domains the AS hosts, how many and the 10 most popular: on a paid plan that includes it. */
     reverseAsn?: ReverseAsn;
     /** @deprecated `reverseAsn` under its former name, the same object, served until the next major version. */
     hostedDomains?: AsnHostedDomains;

@@ -17,7 +17,7 @@ Requires Node.js 22 or newer. TypeScript types are included.
 
 ## Usage
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`, an AS's registry row, and a domain's registration and record-type flags. Past the quota, each lookup raises `quota_exceeded` until the quota resets. The Data plan answers every field, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and a domain's records among them, at the volume you need ([pricing](https://internetdata.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`, an AS's registry row, and a domain's registration and record-type flags. Past the quota, each lookup raises `quota_exceeded` until the quota resets. A paid plan answers more, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and a domain's records among them, at the volume you need ([pricing](https://internetdata.io/pricing)).
 
 ```js
 import { InternetData } from '@internetdata/internetdata';
@@ -31,16 +31,16 @@ console.log(result.location.country);   // the ISO 3166 country code
 console.log(result.asn.name);           // the network announcing it
 ```
 
-### On the Data plan
+### On a paid plan
 
-The Data plan answers every field: `is_vpn`, `is_hosting`, `is_cdn`, the five proxy flags, `is_bot`, `is_carrier`, `is_satellite` and the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent) as well, the company and its abuse contact, city-level location, the whois records, the detail behind each flag, and `user_agent` for a lookup that sends one. `is_ispproxy` and `ispproxy` mark an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy. A lookup raises `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap ([a capped answer raises](#a-capped-answer-raises)).
+A paid plan answers more: `is_vpn`, `is_hosting`, `is_cdn`, the five proxy flags, `is_bot`, `is_carrier`, `is_satellite` and the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent) as well, the company and its abuse contact, city-level location, the whois records, the detail behind each flag, and `user_agent` for a lookup that sends one, each on a plan that includes it. `is_ispproxy` and `ispproxy` mark an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy. A lookup raises `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap ([a capped answer raises](#a-capped-answer-raises)).
 
 ```js
 const result = await client.lookup('146.70.116.130');
 console.log(result.isVpn);           // on a paid plan
 console.log(result.vpn?.provider);   // on a paid plan
 console.log(result.location.city);   // on a paid plan
-console.log(result.company.name);    // who uses the address, on a paid plan
+console.log(result.company?.name);   // who uses the address, on a paid plan that includes it
 console.log(result.bot?.agents);     // ['Googlebot'] for a crawler's address, on a paid plan
 ```
 
@@ -56,7 +56,7 @@ console.log(domain.isRegistered);   // true
 console.log(domain.dns?.mx);        // on a paid plan
 ```
 
-The basics answer an AS's registration, and whether a domain is registered and which record types it has. A paid plan adds the AS's whois record, prefixes, rank, Tier 1 flag, upstreams, peers, downstreams and reverse ASN (`reverseAsn`, the domains it hosts), and the domain's records, IP ranges, whether it is disposable, the network behind each of its addresses, reverse IP (`reverseIp`, the other domains on its first IPv4 address), reverse NS and MX (`reverseNs`, `reverseMx`, the domains naming it their nameserver or mail server), its `company`, what its home page says and links to, and the domains whose home pages redirect or link to it. A paid plan's address lookup carries `reverseIp` too, the domains resolving to the address. `hostedDomains` and `cohostedDomains` are deprecated names of `reverseAsn`/`reverseIp`, served beside them until the next major version. Neither lookup is cached or batched, and `lookup` refuses an AS or a domain before sending it.
+The basics answer an AS's registration, and whether a domain is registered and which record types it has. A paid plan adds, by its tier, the AS's whois record, prefixes, rank, Tier 1 flag, upstreams, peers, downstreams and reverse ASN (`reverseAsn`, the domains it hosts), and the domain's records, IP ranges, whether it is disposable, the network behind each of its addresses, reverse IP (`reverseIp`, the other domains on its first IPv4 address), reverse NS and MX (`reverseNs`, `reverseMx`, the domains naming it their nameserver or mail server), its `company`, what its home page says and links to, and the domains whose home pages redirect or link to it. Each is absent on a plan that does not include it. A paid plan's address lookup carries `reverseIp` too, the domains resolving to the address, on a plan that includes it. `hostedDomains` and `cohostedDomains` are deprecated names of `reverseAsn`/`reverseIp`, served beside them until the next major version. Neither lookup is cached or batched, and `lookup` refuses an AS or a domain before sending it.
 
 ### Your own address
 
@@ -67,7 +67,7 @@ console.log(result.ip);   // the address we saw this call come from
 
 ### The visitor's user agent
 
-Pass the `User-Agent` of the request you are deciding on, and on a paid plan the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
+Pass the `User-Agent` of the request you are deciding on, and on a paid plan that includes it the answer's `userAgent` names the client it claims to be and whether this address bears that out: `verified` (its operator vouches for this address), `spoofed`, `unverifiable` or `not_bot`. A crawler claiming to be Googlebot from an address Google does not vouch for reads `spoofed`:
 
 ```js
 const result = await client.lookup('66.249.66.1', { userAgent: req.headers['user-agent'] });
@@ -85,8 +85,8 @@ The empty string sends none, and `userAgent` is absent on an answer to a lookup 
 
 ```js
 const ent = await client.myEntitlement();
-console.log(ent.plan.key);          // data_4
-console.log(ent.plan.name);         // Data, the name to show
+console.log(ent.plan.key);          // the plan's key, which is never renamed
+console.log(ent.plan.name);         // the plan's name, the one to show
 console.log(ent.usage.requests);    // 580
 console.log(ent.usage.window_end);  // when the quota resets
 ```
