@@ -2,6 +2,23 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.5.1 - 2026-12-15
+
+### Fixes
+
+- An empty error message falls back to the API's rc ([`c070a86`](https://github.com/internetdata/sdk-nodejs/commit/c070a86a02174ad50bc5f2ee7f4d875ab3f60fc0))
+- README: a paid plan, at the volume you need, with no plan named ([`5ca7844`](https://github.com/internetdata/sdk-nodejs/commit/5ca7844ab35431ae74c4104717844732a45e6463))
+- Spec 2026.12.14.2: what a paid plan answers, with no plan named ([`fe94916`](https://github.com/internetdata/sdk-nodejs/commit/fe949165a2acb8cfee423b7fd0b025a67fa04b6d))
+- Middleware: allowBots sends the User-Agent of 2 more named crawlers ([`f26686c`](https://github.com/internetdata/sdk-nodejs/commit/f26686cc1ff9c1a4181ef06699a09da7172250fd))
+- Test corpus: two more crawler terms ([`33d22f9`](https://github.com/internetdata/sdk-nodejs/commit/33d22f9c101ac6591c36fd0fd0293dca9711bc1e))
+- Spec 2026.12.14: an ISP proxy's medium confidence, reworded ([`1a8c7fa`](https://github.com/internetdata/sdk-nodejs/commit/1a8c7fa0befd1105b5d0eb44f9c4e360234ef358))
+- Test corpus: five more crawler terms ([`6aea8b4`](https://github.com/internetdata/sdk-nodejs/commit/6aea8b4840b9333c2f87244c18a04ffa42ce428f))
+- Middleware: allowBots sends the User-Agent of 5 more named crawlers ([`74071c2`](https://github.com/internetdata/sdk-nodejs/commit/74071c209e1b8a904019ace42181cd6033a46e15))
+- README: plainer wording ([`b1fa616`](https://github.com/internetdata/sdk-nodejs/commit/b1fa616a3ceaee386fda18366a2214d7a73f949a))
+- Spec 2026.12.12.2: two response examples follow what the API answers ([`b68715e`](https://github.com/internetdata/sdk-nodejs/commit/b68715e3fa52a5c95c3229c1682b866de3973baa))
+- Middleware: allowBots sends the User-Agent of 4 more named crawlers ([`1b78c0e`](https://github.com/internetdata/sdk-nodejs/commit/1b78c0e9c01842ed14f40c851e408c00cac930e4))
+- Middleware: allowBots sends the User-Agent of 7 more named crawlers ([`53f1e66`](https://github.com/internetdata/sdk-nodejs/commit/53f1e667edee214afce43eaf66e5cade4b92688d))
+
 ## 3.5.0 - 2026-12-11
 
 ### Features
