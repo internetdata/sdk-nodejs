@@ -140,8 +140,8 @@ export interface CallOptions {
 /** Per-call options for `lookup` and `myIp`. */
 export interface LookupOptions extends CallOptions {
     /**
-     * The `User-Agent` of the client that came from this address. With every field, on a paid
-     * plan, the answer's `userAgent` then names the agent it claims
+     * The `User-Agent` of the client that came from this address. On a paid plan that includes
+     * it, the answer's `userAgent` then names the agent it claims
      * to be and whether this address bears that out. The empty string sends none, and a longer
      * one than the API's 1024 characters is sent whole for the API to cut.
      */
@@ -326,8 +326,8 @@ export class InternetData {
 
     /**
      * What InternetData knows about one autonomous system, by its number: its
-     * registration on every plan, and on a paid one its ASN Whois record and
-     * every prefix it announces.
+     * registration on every plan, and on a paid plan more, by its tier: its ASN
+     * Whois record and every prefix it announces among them.
      *
      * Sent as given and not cached. The API refuses a number it cannot read as
      * `bad_request`. A capped answer raises as `lookup`'s does, with an `AsnResult`.
@@ -344,9 +344,9 @@ export class InternetData {
 
     /**
      * What InternetData knows about one domain: on every plan whether it is
-     * registered and which DNS record types it has, and on a paid one the
-     * records themselves, its organization's IP ranges and whether it is a
-     * disposable email domain.
+     * registered and which DNS record types it has, and on a paid plan more, by
+     * its tier: the records themselves, its organization's IP ranges and
+     * whether it is a disposable email domain among them.
      *
      * Sent as given and not cached. The API refuses a name it cannot read as
      * `bad_request`. A capped answer raises as `lookup`'s does, with a `DomainResult`.
