@@ -26,7 +26,7 @@ export type ErrorKind =
  * words serve a free key and a paid one.
  */
 export const CAPPED_MESSAGE =
-    'this organization\'s lookups with every field are used up; this answer has the basics';
+    'this organization\'s quota is used up; this answer has the basics';
 
 /**
  * What every failed call raises, and what a failed batch entry holds. `R` is the answer a capped call
