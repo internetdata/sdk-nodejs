@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.6.0 - 2026-12-16
+
+### Features
+
+- Read the place an address serves: isPlace and place ([`4c45420`](https://github.com/internetdata/sdk-nodejs/commit/4c454209a35cedc535060fb4003d095d65a1da41))
+
+### Fixes
+
+- A capped answer's message says the organization's quota is used up ([`e25db1d`](https://github.com/internetdata/sdk-nodejs/commit/e25db1deede3f0e18bd8c84d105c93857508f82c))
+- Middleware: allowBots sends the User-Agent of 9 more named crawlers ([`04655ac`](https://github.com/internetdata/sdk-nodejs/commit/04655ac26821335ec40c3839463d156acdc1d902))
+
 ## 3.5.1 - 2026-12-15
 
 ### Fixes
