@@ -851,6 +851,81 @@ test('an ISP proxy reads as served, a free answer lacks it, and a bogon carries 
     }
 });
 
+// IP Place is a paid plan's answer: `is_place` and `place` read as served, a free key's answer lacks both and a
+// bogon carries both empty. The place's point is a double, or `null` where it is not known, and is never read as 0.
+const PLACE = ISP.place;
+
+test('a place reads as served, its point a double or null, and a free answer and a bogon read as sent', async () => {
+    assert.equal(ISP.is_place, true);
+    assert.equal(typeof PLACE.latitude, 'number');
+    assert.equal(typeof PLACE.longitude, 'number');
+    for (const result of await readTwice({ ...ISP, ip: IP })) {
+        assert.equal(result.isPlace, true);
+        assert.deepEqual(result.place, PLACE);
+        assert.equal(result.place.latitude, PLACE.latitude);
+        assert.equal(result.place.longitude, PLACE.longitude);
+        assert.equal(result.raw.is_place, true);
+        assert.deepEqual(Object.keys(result.place).sort(),
+            ['brand', 'category', 'city', 'confidence', 'country', 'iata', 'latitude', 'longitude', 'name']);
+    }
+    const points = {
+        'no known point': { latitude: null, longitude: null },
+        'a known latitude alone': { latitude: 51.4775, longitude: null },
+        'a known longitude alone': { latitude: null, longitude: -0.46139 },
+        'whole degrees': { latitude: 51, longitude: -1 },
+        'the equator and the meridian': { latitude: 0, longitude: 0 },
+        'the extremes': { latitude: -90, longitude: 180 },
+        'a double to its last digit': { latitude: 1.0000000000000002, longitude: -0.1 },
+    };
+    for (const [name, point] of Object.entries(points)) {
+        const place = { ...PLACE, ...point };
+        for (const result of await readTwice({ ...ISP, ip: IP, place: place })) {
+            assert.deepEqual(result.place, place, name);
+            assert.strictEqual(result.place.latitude, point.latitude, `${name}: latitude`);
+            assert.strictEqual(result.place.longitude, point.longitude, `${name}: longitude`);
+            assert.deepEqual(result.raw.place, place, name);
+        }
+    }
+    const unplaced = { ...PLACE, latitude: null, longitude: null };
+    for (const result of await readTwice({ ...ISP, ip: IP, place: unplaced })) {
+        assert.notEqual(result.place.latitude, 0);
+        assert.notEqual(result.place.longitude, 0);
+        assert.equal(result.place.latitude ?? 'unknown', 'unknown');
+    }
+    // A tier without the point leaves both out, and every member of a place is optional.
+    const { latitude: _latitude, longitude: _longitude, ...pointless } = PLACE;
+    for (const result of await readTwice({ ...ISP, ip: IP, place: pointless })) {
+        assert.equal('latitude' in result.place, false);
+        assert.equal('longitude' in result.place, false);
+        assert.equal(result.place.latitude, undefined);
+        assert.deepEqual(result.place, pointless);
+    }
+    for (const result of await readTwice({ ...ISP, ip: IP, place: { category: 'airport' } })) {
+        assert.deepEqual(result.place, { category: 'airport' });
+    }
+    for (const result of await readTwice({ ...PAID, ip: IP, is_place: false, place: {} })) {
+        assert.equal(result.isPlace, false);
+        assert.deepEqual(result.place, {});
+    }
+    for (const result of await readTwice(leanAnswer({}, true))) {
+        assert.equal('isPlace' in result, false);
+        assert.equal('place' in result, false);
+        assert.equal('is_place' in result.raw, false);
+        assert.equal('place' in result.raw, false);
+    }
+    const bogon = await new InternetData().lookup('10.0.0.1');
+    assert.equal(bogon.isPlace, false);
+    assert.deepEqual(bogon.place, {});
+    assert.equal(bogon.raw.is_place, false);
+    assert.deepEqual(bogon.raw.place, {});
+    for (const confidence of ['high', 'low', 'certain', '']) {
+        const answer = { ...ISP, ip: IP, place: { ...PLACE, confidence: confidence } };
+        for (const result of await readTwice(answer)) {
+            assert.equal(result.place.confidence, confidence);
+        }
+    }
+});
+
 // The paid plan's flags a keyless answer lacks since 2026-11-26, seven of them and `is_bot`.
 const HELD = [
     'is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent',
@@ -881,6 +956,15 @@ test('a member of the wrong type is a retried server_error carrying its status',
         'ispproxy as "x"': [look, { ...lookup, ispproxy: 'x' }],
         'an ispproxy confidence of 1': [look, { ...lookup, ispproxy: { ...ISP.ispproxy, confidence: 1 } }],
         'an ispproxy provider of 1': [look, { ...lookup, ispproxy: { ...ISP.ispproxy, provider: 1 } }],
+        'is_place as "yes"': [look, { ...lookup, is_place: 'yes' }],
+        'place as "x"': [look, { ...lookup, place: 'x' }],
+        'a place name of 1': [look, { ...lookup, place: { ...PLACE, name: 1 } }],
+        'a place iata of true': [look, { ...lookup, place: { ...PLACE, iata: true } }],
+        'a place latitude of "x"': [look, { ...lookup, place: { ...PLACE, latitude: 'x' } }],
+        'a place latitude of "51.4775"': [look, { ...lookup, place: { ...PLACE, latitude: '51.4775' } }],
+        'a place longitude of "x"': [look, { ...lookup, place: { ...PLACE, longitude: 'x' } }],
+        'a place longitude of true': [look, { ...lookup, place: { ...PLACE, longitude: true } }],
+        'a place longitude of {}': [look, { ...lookup, place: { ...PLACE, longitude: {} } }],
         'dcproxy hits of "3"': [look, {
             ...lookup, dcproxy: { provider: '', provider_name: '', first_seen: '', last_seen: '', hits: '3',
                 hits_days_pct: 1, providers_num: 1 },
@@ -1279,7 +1363,8 @@ test('each checked lookup member list is every required member of its generated 
     }
     // A detail object requires nothing, which is what lets `{}` stand under a false flag.
     for (const name of ['ClassDetail', 'ProxyDetail', 'IspproxyDetail', 'PubproxyDetail', 'CarrierDetail',
-        'SatelliteDetail', 'SshDetail', 'SmtpDetail', 'DnsResolverDetail', 'BitTorrentDetail', 'DisposableDetail', 'BotDetail']) {
+        'SatelliteDetail', 'SshDetail', 'SmtpDetail', 'DnsResolverDetail', 'BitTorrentDetail', 'DisposableDetail',
+        'BotDetail', 'PlaceDetail']) {
         assert.deepEqual(required(name), [], name);
     }
 });
@@ -1296,8 +1381,8 @@ test('each lookup type table covers every member of its generated type', () => {
         SshDetail: shapes.SSH_DETAIL_TYPES, SmtpDetail: shapes.SMTP_DETAIL_TYPES,
         WebDetail: shapes.WEB_DETAIL_TYPES,
         DnsResolverDetail: shapes.DNS_RESOLVER_DETAIL_TYPES, BitTorrentDetail: shapes.BITTORRENT_DETAIL_TYPES,
-        BotDetail: shapes.BOT_DETAIL_TYPES, UserAgentVerdict: shapes.USER_AGENT_VERDICT_TYPES,
-        Location: shapes.LOCATION_TYPES, Asn: shapes.ASN_TYPES, Company: shapes.COMPANY_TYPES,
+        BotDetail: shapes.BOT_DETAIL_TYPES, PlaceDetail: shapes.PLACE_DETAIL_TYPES,
+        UserAgentVerdict: shapes.USER_AGENT_VERDICT_TYPES, Location: shapes.LOCATION_TYPES, Asn: shapes.ASN_TYPES, Company: shapes.COMPANY_TYPES,
         AbuseContact: shapes.ABUSE_CONTACT_TYPES, Whois: shapes.WHOIS_TYPES, Rwhois: shapes.RWHOIS_TYPES,
         HostedDomains: shapes.HOSTED_DOMAINS_TYPES, ReverseIp: shapes.REVERSE_IP_TYPES,
         ReverseAsn: shapes.REVERSE_ASN_TYPES, AsnLookupResponse: shapes.ASN_LOOKUP_TYPES,

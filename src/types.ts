@@ -7,8 +7,8 @@ import type {
     DomainIpRangesDomain, DomainLookupResponse as WireDomainLookupResponse, DomainRedirects, DomainReverseIp,
     DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Download, Entitlement, EntitlementApikey,
     EntitlementPlan, EntitlementUsage, HostedDomains, IspproxyDetail, Location, LookupResponse as WireLookupResponse,
-    ProxyDetail, PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, Standing,
-    UserAgentVerdict, WebDetail, Whois,
+    PlaceDetail, ProxyDetail, PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail,
+    Standing, UserAgentVerdict, WebDetail, Whois,
 } from './generated/types.gen.js';
 
 export type {
@@ -18,9 +18,9 @@ export type {
     CohostedDomains, DisposableDetail, DnsAddressRecord, DnsCnameRecord, DnsMxRecord, DnsNsRecord, DnsResolverDetail,
     DomainBacklinks, DomainCompany, DomainDns, DomainIpRange, DomainIpRanges, DomainIpRangesDomain, DomainRedirects,
     DomainReverseIp, DomainReverseMx, DomainReverseNs, DomainWeb, DomainWebLinks, Download, Entitlement,
-    EntitlementApikey, EntitlementPlan, EntitlementUsage, HostedDomains, IspproxyDetail, Location, ProxyDetail,
-    PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, Standing, UserAgentVerdict,
-    WebDetail, Whois,
+    EntitlementApikey, EntitlementPlan, EntitlementUsage, HostedDomains, IspproxyDetail, Location, PlaceDetail,
+    ProxyDetail, PubproxyDetail, ReverseAsn, ReverseIp, Rwhois, SatelliteDetail, SmtpDetail, SshDetail, Standing,
+    UserAgentVerdict, WebDetail, Whois,
 };
 
 /**
@@ -109,6 +109,11 @@ export interface Result {
      */
     isBot?: boolean;
     /**
+     * In IP Place: the address's range serves a place, such as an airport, a hotel or a campus; `place` says
+     * which. On a paid plan, so it is `undefined` on a free key's answers.
+     */
+    isPlace?: boolean;
+    /**
      * On every answer, `false`: a key past its organization's quota, or a paid key's overage cap, is
      * refused with a 429 rather than answered, and the member stays for the clients that read it. A `true`
      * answer would raise `quota_exceeded` (a `CappedAnswerError`) and carry it as `result`.
@@ -136,6 +141,12 @@ export interface Result {
     bittorrent?: BitTorrentDetail;
     /** Whose bot uses the address, what it does and whether its operator vouches for it. `{}` when `isBot` is false. */
     bot?: BotDetail;
+    /**
+     * What the range serves: its category, name, brand, city, country, an airport's IATA code and how sure the
+     * match is, with the place's own `latitude` and `longitude` where the plan includes them, `null` where the
+     * place has no known point. `{}` when `isPlace` is false.
+     */
+    place?: PlaceDetail;
     /** Only on an answer to a request that sent a user agent: the agent it names, and whether this address bears it out. */
     userAgent?: UserAgentVerdict;
 
@@ -251,8 +262,8 @@ const RESULT_NAMES: Record<keyof LookupResponse, Exclude<keyof Result, 'raw'>> =
     is_resproxy: 'isResproxy', is_dcproxy: 'isDcproxy', is_mobproxy: 'isMobproxy', is_ispproxy: 'isIspproxy',
     is_pubproxy: 'isPubproxy', is_hosting: 'isHosting', is_cdn: 'isCdn', is_anycast: 'isAnycast',
     is_carrier: 'isCarrier', is_satellite: 'isSatellite', is_ssh: 'isSsh', is_smtp: 'isSmtp', is_web: 'isWeb',
-    is_dns_resolver: 'isDnsResolver', is_bittorrent: 'isBittorrent', is_bot: 'isBot', cap_reached: 'capReached',
-    bot: 'bot', user_agent: 'userAgent',
+    is_dns_resolver: 'isDnsResolver', is_bittorrent: 'isBittorrent', is_bot: 'isBot', is_place: 'isPlace',
+    cap_reached: 'capReached', bot: 'bot', place: 'place', user_agent: 'userAgent',
     vpn: 'vpn', tor: 'tor', relay: 'relay', resproxy: 'resproxy', dcproxy: 'dcproxy', mobproxy: 'mobproxy',
     ispproxy: 'ispproxy', pubproxy: 'pubproxy', hosting: 'hosting', cdn: 'cdn', carrier: 'carrier',
     satellite: 'satellite', ssh: 'ssh', smtp: 'smtp', web: 'web', dns_resolver: 'dnsResolver',

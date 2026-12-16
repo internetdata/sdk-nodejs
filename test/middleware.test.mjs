@@ -108,6 +108,50 @@ test('an isIspproxy condition blocks an ISP proxy and passes anything else', asy
     assert.equal((await blocking.evaluate(req({}, isp.ip))).blocked, true);
 });
 
+// `is_place` and `place` are a paid plan's: a condition on either blocks a place's address and lets any other
+// through, and on the basics, which lack both, it is a plan gap. A point the answer holds as null never matches a
+// bound and is not a gap, while one the plan leaves out is.
+test('an isPlace and a place condition block a place and pass anything else', async () => {
+    const place = data.lookup.find((c) => c.name === 'paid-every-detail').body;
+    assert.equal(place.is_place, true);
+    const cases = [[place, true, []], [PAID, false, []], [FREE, false, ['isPlace']]];
+    for (const [body, blocked, missing] of cases) {
+        const result = await clientServing(body).lookup(body.ip);
+        assert.equal(matchesCondition({ isPlace: true }, result), blocked, body.ip);
+        assert.deepEqual(missingMembers({ isPlace: true }, result), missing, body.ip);
+    }
+    const served = await clientServing(place).lookup(place.ip);
+    assert.equal(matchesCondition({ place: { category: 'airport' } }, served), true);
+    assert.equal(matchesCondition({ place: { category: ['hotel', 'airport'] } }, served), true);
+    assert.equal(matchesCondition({ place: { category: 'hotel' } }, served), false);
+    assert.equal(matchesCondition({ isPlace: true, place: { iata: place.place.iata } }, served), true);
+    assert.equal(matchesCondition({ place: { latitude: { gte: 50, lt: 52 } } }, served), true);
+    assert.equal(matchesCondition({ place: { latitude: { gt: 52 } } }, served), false);
+    assert.deepEqual(missingMembers({ place: { category: 'airport' } }, served), []);
+    const lacking = await clientServing(FREE).lookup(FREE.ip);
+    assert.deepEqual(missingMembers({ place: { category: 'airport' } }, lacking), ['place']);
+    const unplaced = { ...place, place: { ...place.place, latitude: null, longitude: null } };
+    const unknown = await clientServing(unplaced).lookup(unplaced.ip);
+    assert.equal(matchesCondition({ place: { latitude: { gte: -90 } } }, unknown), false);
+    assert.deepEqual(missingMembers({ place: { latitude: { gte: -90 } } }, unknown), []);
+    assert.equal(matchesCondition({ place: { category: 'airport' } }, unknown), true);
+    const { latitude: _latitude, longitude: _longitude, ...rest } = place.place;
+    const pointless = await clientServing({ ...place, place: rest }).lookup(place.ip);
+    assert.deepEqual(missingMembers({ place: { latitude: { gte: -90 } } }, pointless), ['place.latitude']);
+    const bogon = await new InternetData().lookup('10.0.0.1');
+    assert.equal(matchesCondition({ isPlace: true }, bogon), false);
+    assert.deepEqual(missingMembers({ isPlace: true }, bogon), []);
+
+    const blocking = createCore({
+        client: clientServing(place), blockCondition: { place: { category: 'airport' } },
+    }, defaultIpSelector);
+    assert.equal((await blocking.evaluate(req({}, place.ip))).blocked, true);
+    const passing = createCore({
+        client: clientServing(PAID), blockCondition: { place: { category: 'airport' } },
+    }, defaultIpSelector);
+    assert.equal((await passing.evaluate(req())).blocked, false);
+});
+
 // `company` and `abuse` are absent when the answer lacks them: a term on either is reported by the object's
 // name, whatever it names inside, and never matches, an empty value included. A member of either that the
 // answer carries is judged as before.

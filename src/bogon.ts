@@ -80,6 +80,7 @@ function bogonAnswer(ip: string): LookupResponse {
         is_dns_resolver: false,
         is_bittorrent: false,
         is_bot: false,
+        is_place: false,
         vpn: {},
         tor: {},
         relay: {},
@@ -98,6 +99,7 @@ function bogonAnswer(ip: string): LookupResponse {
         dns_resolver: {},
         bittorrent: {},
         bot: {},
+        place: {},
         location: {
             continent: '',
             continent_name: '',

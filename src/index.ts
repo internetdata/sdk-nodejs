@@ -21,7 +21,8 @@ export type {
 export type {
     Result, AsnResult, DomainResult, LookupResponse, AsnLookupResponse, DomainLookupResponse, ClassDetail,
     ProxyDetail, IspproxyDetail, PubproxyDetail, CarrierDetail, SatelliteDetail, SshDetail, SmtpDetail, WebDetail,
-    DnsResolverDetail, BitTorrentDetail, BotDetail, UserAgentVerdict, Location, Asn, Company, AbuseContact, Whois, Rwhois, HostedDomains,
+    DnsResolverDetail, BitTorrentDetail, BotDetail, PlaceDetail, UserAgentVerdict, Location, Asn, Company,
+    AbuseContact, Whois, Rwhois, HostedDomains,
     ReverseIp, ReverseAsn, AsnPrefix, DomainDns, DnsAddressRecord, DnsMxRecord, DnsNsRecord, DnsCnameRecord, DomainIpRanges,
     DomainIpRangesDomain, DomainIpRange, DisposableDetail, DomainHost, CohostedDomains, DomainReverseIp, DomainReverseNs,
     DomainReverseMx, DomainCompany, DomainWeb, DomainWebLinks, DomainRedirects,

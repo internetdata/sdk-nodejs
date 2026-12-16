@@ -95,7 +95,7 @@ export const LOOKUP_TYPES: Record<string, Kind> = {
     ip: 'string', is_bogon: FLAG, is_vpn: FLAG, is_tor: FLAG, is_relay: FLAG, is_resproxy: FLAG, is_dcproxy: FLAG,
     is_mobproxy: FLAG, is_ispproxy: FLAG, is_pubproxy: FLAG, is_hosting: FLAG, is_cdn: FLAG, is_anycast: FLAG,
     is_carrier: FLAG, is_satellite: FLAG, is_ssh: FLAG, is_smtp: FLAG, is_web: FLAG, is_dns_resolver: FLAG,
-    is_bittorrent: FLAG, is_bot: FLAG, bot: 'object', user_agent: 'object',
+    is_bittorrent: FLAG, is_bot: FLAG, is_place: FLAG, bot: 'object', place: 'object', user_agent: 'object',
     vpn: 'object', tor: 'object', relay: 'object', resproxy: 'object', dcproxy: 'object', mobproxy: 'object',
     ispproxy: 'object', pubproxy: 'object', hosting: 'object', cdn: 'object', carrier: 'object', satellite: 'object',
     ssh: 'object', smtp: 'object', web: 'array', dns_resolver: 'object', bittorrent: 'object', location: 'object',
@@ -120,6 +120,12 @@ export const PUBPROXY_DETAIL_TYPES: Record<string, Kind> = {
 export const BOT_DETAIL_TYPES: Record<string, Kind> = {
     provider: 'string', provider_name: 'string', agents: 'array', categories: 'array', verified: 'boolean',
     identity: 'string', verified_by: 'string', confidence: 'string', first_seen: 'date', last_seen: 'date',
+};
+// `latitude` and `longitude` are a number or null: `typed` lets a null through on a member it does not require,
+// so a place with no known point reads as served, a number as a double, and a string is refused.
+export const PLACE_DETAIL_TYPES: Record<string, Kind> = {
+    category: 'string', name: 'string', brand: 'string', latitude: 'number', longitude: 'number', city: 'string',
+    country: 'string', iata: 'string', confidence: 'string',
 };
 // `verdict` is a closed list in the spec, read as a string so a value added later comes back as served.
 export const USER_AGENT_VERDICT_TYPES: Record<string, Kind> = { agent: 'string', kind: 'string', verdict: 'string' };
@@ -348,7 +354,7 @@ const DETAILS: [string, Record<string, Kind>][] = [
     ['pubproxy', PUBPROXY_DETAIL_TYPES], ['hosting', CLASS_DETAIL_TYPES], ['cdn', CLASS_DETAIL_TYPES],
     ['carrier', CARRIER_DETAIL_TYPES], ['satellite', SATELLITE_DETAIL_TYPES], ['ssh', SSH_DETAIL_TYPES],
     ['smtp', SMTP_DETAIL_TYPES], ['dns_resolver', DNS_RESOLVER_DETAIL_TYPES],
-    ['bittorrent', BITTORRENT_DETAIL_TYPES], ['bot', BOT_DETAIL_TYPES],
+    ['bittorrent', BITTORRENT_DETAIL_TYPES], ['bot', BOT_DETAIL_TYPES], ['place', PLACE_DETAIL_TYPES],
 ];
 
 // Required where the lookup itself requires them, and optional otherwise.
