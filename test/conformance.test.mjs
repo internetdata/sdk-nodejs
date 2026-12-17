@@ -197,18 +197,6 @@ test('an IPv4-mapped address is judged, sent and cached as the IPv4 address it c
     }
 });
 
-// The wire answer for a bogon: `answer`, plus each flag and object its lists name that it does not carry.
-function bogonWire(want, ip) {
-    const wire = { ...want.answer, ip: ip };
-    for (const f of want.flagsFalse) {
-        wire[f] ??= false;
-    }
-    for (const o of want.emptyObjects) {
-        wire[o] ??= {};
-    }
-    return wire;
-}
-
 // The API's own answer for a bogon, on a paid plan, with the address filled in.
 test('a bogon is answered locally in the full paid shape', async () => {
     const stub = routedFetch({});
@@ -218,7 +206,7 @@ test('a bogon is answered locally in the full paid shape', async () => {
     for (const ip of ['10.0.0.1', 'fe80::1']) {
         const r = await c.lookup(ip);
 
-        assert.deepEqual(r.raw, bogonWire(want, ip), ip);
+        assert.deepEqual(r.raw, { ...want.answer, ip: ip }, ip);
         assert.equal(r.ip, ip);
         assert.equal(r.isBogon, true);
         for (const f of want.flagsFalse) {
