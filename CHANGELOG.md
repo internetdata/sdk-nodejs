@@ -2,6 +2,23 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.6.1 - 2026-12-21
+
+### Fixes
+
+- Middleware: a bound with no number to compare is refused when it is built ([`c635e55`](https://github.com/internetdata/sdk-nodejs/commit/c635e5532583627569e464eb11d1e8ebbb8c6e7d))
+- Test corpus: six more crawler terms ([`6eeaab4`](https://github.com/internetdata/sdk-nodejs/commit/6eeaab407d38de44531b3f467145de53786a29d8))
+- Middleware: allowBots sends the User-Agent of 6 more named crawlers ([`4be5171`](https://github.com/internetdata/sdk-nodejs/commit/4be5171b753c43d567ce11bee8b40682a6230f05))
+- Test corpus: six more crawler terms ([`517ec48`](https://github.com/internetdata/sdk-nodejs/commit/517ec489ba7e77747971ccf439aec4575000866c))
+- Middleware: allowBots sends the User-Agent of 6 more named crawlers ([`20b2c6f`](https://github.com/internetdata/sdk-nodejs/commit/20b2c6f0cd26a83e261e3495bf7b2f79aab9b648))
+- Re-pin the spec to 2026.12.19: other_origins items are int64 ([`0412cca`](https://github.com/internetdata/sdk-nodejs/commit/0412cca6008c18fd7074556b5ca1c63b4646a067))
+- Test corpus: seven more crawler terms ([`edc06d6`](https://github.com/internetdata/sdk-nodejs/commit/edc06d6c7861a829c02634a3603613415afcfa16))
+- Middleware: allowBots sends the User-Agent of 7 more named crawlers ([`64664fc`](https://github.com/internetdata/sdk-nodejs/commit/64664fcd98c419b00367634445cf39f9242906d9))
+- Middleware: allowBots sends the User-Agent of 2 more named crawlers ([`3140b24`](https://github.com/internetdata/sdk-nodejs/commit/3140b24fab6e47e3ceb5d280e03de5654fd9e18e))
+- Test corpus: two more crawler terms, and seven agents that are no crawler ([`d704750`](https://github.com/internetdata/sdk-nodejs/commit/d70475017ef10c2dbc78cb3afc0eb8afacb46823))
+- Middleware: allowBots sends the User-Agent of 4 more named crawlers ([`c21a4eb`](https://github.com/internetdata/sdk-nodejs/commit/c21a4eb29f6f8358d00279e19f3504d19ff3eb02))
+- Test corpus: a bogon's is_place and place, and four more crawler terms ([`3aaa066`](https://github.com/internetdata/sdk-nodejs/commit/3aaa06672ee9db45cbe938fa60468979e0764298))
+
 ## 3.6.0 - 2026-12-16
 
 ### Features
