@@ -5,7 +5,9 @@ import { InternetData, type CacheOptions } from '../client.js';
 import { InternetDataError } from '../errors.js';
 import type { Result } from '../types.js';
 
-import { constraintCount, matchesCondition, missingMembers, type BlockCondition } from './condition.js';
+import {
+    checkBounds, constraintCount, matchesCondition, missingMembers, type BlockCondition,
+} from './condition.js';
 import { CRAWLER_TERMS } from './crawlers.gen.js';
 
 /** The most crawler agents one address is looked up with while it is remembered. */
@@ -157,6 +159,7 @@ export function createCore<Req>(
             + 'A member set to false or null is ignored; state the positive signals you act on.',
         );
     }
+    checkBounds(condition);
     if (options.allowBots !== undefined && options.allowBots !== null && typeof options.allowBots !== 'boolean') {
         throw new Error(`internetdata: allowBots must be true or false, got ${typeof options.allowBots}`);
     }
