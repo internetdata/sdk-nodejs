@@ -5,11 +5,11 @@ import type { AsnResult, DomainResult, Result } from './types.js';
  *
  * `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are NOT the
  * same thing. A rate limit is the API protecting itself and carries
- * `Retry-After`; retrying works. A spent allowance carries no such header and
- * retrying will not help until the quota resets (or, for a paid key's overage
- * cap, until it is raised). With no key, the allowance is the address's lookups
- * for the UTC day: once used they stay used until 00:00 UTC, and a free key
- * answers. The header is the only thing that distinguishes the two.
+ * `Retry-After`; retrying works. A spent quota, the organization's, or with no
+ * key the address's own, carries no such header, and retrying will not help
+ * until it resets (or, for a paid key's overage cap, until it is raised). A
+ * free key answers where an address has used its own. The header is the only
+ * thing that distinguishes the two.
  *
  * A second `quota_exceeded` has status 200: an answer whose `capReached` is true (none is today),
  * raised with the answer as `result`.

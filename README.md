@@ -189,7 +189,7 @@ try {
 
 `kind` is one of `bad_request`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exceeded`, `server_error` or `network`. The message is the API's own: a sentence from a lookup, and from a database call its result code, such as `NOT_LICENSED` or `LICENSE_EXPIRED`.
 
-`rate_limited` is a 429 that carries `Retry-After`, and the library retries it for you. `quota_exceeded` is a 429 without `Retry-After`: the organization's quota is spent (or a paid key's overage cap is reached), and it lasts until the quota resets, so it is never retried. It is also status 200 for a capped answer, below. The database calls have no quota, so only a lookup answers `quota_exceeded`.
+`rate_limited` is a 429 that carries `Retry-After`, and the library retries it for you. `quota_exceeded` is a 429 without `Retry-After`: a spent quota, the organization's (or a paid key's overage cap), or with no key the calling address's own, and a free key answers where that one is spent. It lasts until the quota resets, so it is never retried. It is also status 200 for a capped answer, below. The database calls have no quota, so only a lookup answers `quota_exceeded`.
 
 ### A capped answer raises
 
