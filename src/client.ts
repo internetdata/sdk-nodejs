@@ -16,7 +16,7 @@ import type {
     Entitlement, ListDatabasesResponses, ListDownloadsResponses,
 } from './generated/types.gen.js';
 
-import { bogonResult, isAddress, isBogon, unmapped } from './bogon.js';
+import { bogonResult, canonical, isAddress, isBogon, unmapped, wireAddress } from './bogon.js';
 import { loadNodeBuiltin } from './builtin.js';
 import { cappedError, errorFromEntry, errorFromResponse, InternetDataError, unlessCapped } from './errors.js';
 import { OauthApi } from './oauth.js';
@@ -255,7 +255,9 @@ export class InternetData {
      * request rather than sending their own, and take its answer, sent under the
      * options of the call that led it. An IPv4-mapped address
      * (`::ffff:8.8.8.8`) is the IPv4 address it carries: judged, sent and cached
-     * as that, so the answer names `8.8.8.8`. An IPv6 address with a zone
+     * as that, so the answer names `8.8.8.8`. Any other IPv6 address is judged,
+     * sent and cached in its canonical text (RFC 5952), so every spelling of one
+     * address is one cache entry and one request. An IPv6 address with a zone
      * (`fe80::1%eth0`) is judged without it, and a bogon's answer names it as
      * passed, zone included. A bogon's answer carries no
      * `userAgent`. Anything that is not an IP address is refused as
@@ -278,10 +280,11 @@ export class InternetData {
             throw new InternetDataError('bad_request', `'${String(ip)}' is not an IP address: `
                 + 'look up an AS with lookupAsn, and a domain with lookupDomain');
         }
-        const addr = unmapped(ip);
-        if (isBogon(addr)) {
-            return bogonResult(addr);
+        const carried = unmapped(ip);
+        if (isBogon(carried)) {
+            return bogonResult(carried);
         }
+        const addr = canonical(carried);
         if (this.cache === null) {
             return unlessCapped(await this.serve(addr, agent, options));
         }
@@ -406,7 +409,9 @@ export class InternetData {
      * fails as a whole marks every address in it. A per-call `concurrency` that
      * is not a whole number from 1 is refused as `bad_request` before anything
      * is sent. An IPv4-mapped address is looked up as the IPv4 address it
-     * carries, and its answer keyed as you passed it. The batch endpoint needs
+     * carries, and its answer keyed as you passed it. So is an IPv6 address,
+     * looked up in its canonical text (RFC 5952): several spellings of one
+     * address send it once, and each is a key of the answer. The batch endpoint needs
      * a paid plan: a free-plan key's request of two or more addresses is
      * a `bad_request` (HTTP 402). A request of one address is answered as its
      * lookup would be. `userAgents` sends an address's `User-Agent` with it,
@@ -424,7 +429,8 @@ export class InternetData {
         checkRetries(options.retries);
         const agents = checkUserAgents(options.userAgents);
         const asked = [...new Set(ips)];
-        const unique = [...new Set(asked.map(unmapped))];
+        const sent = asked.map(wireAddress);
+        const unique = [...new Set(sent)];
         const out = new Map<string, Result | InternetDataError>();
         const pending: string[] = [];
         // Every address that is neither a bogon nor cached goes through
@@ -488,7 +494,7 @@ export class InternetData {
         // Reinstated in input order, under the addresses as passed: chunks
         // settle in completion order, and a caller iterating the map should see
         // what they passed in. A capped answer, fresh or cached, is that entry's error.
-        return new Map(asked.map((ip) => [ip, entryOf(out.get(unmapped(ip))!)]));
+        return new Map(asked.map((ip, i) => [ip, entryOf(out.get(sent[i]!)!)]));
     }
 
     // One POST /batch, mapped back onto the addresses it was asked about. A
@@ -599,7 +605,7 @@ function checkUserAgents(userAgents: unknown): Map<string, string> {
     for (const [ip, agent] of entries) {
         const checked = checkUserAgent(agent);
         if (checked !== undefined) {
-            agents.set(unmapped(String(ip)), checked);
+            agents.set(wireAddress(String(ip)), checked);
         }
     }
     return agents;
