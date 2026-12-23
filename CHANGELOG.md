@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.6.3 - 2026-12-23
+
+### Fixes
+
+- Work under Deno, where no call was ever sent ([`ad2386b`](https://github.com/internetdata/sdk-nodejs/commit/ad2386b08a8d6e3ff7050c1a9749c96be833a6f6))
+
 ## 3.6.2 - 2026-12-23
 
 ### Fixes
