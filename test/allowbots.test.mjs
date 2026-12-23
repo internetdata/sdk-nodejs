@@ -216,6 +216,16 @@ test('allowBots is checked when the middleware is built', () => {
     assert.throws(() => core(o, { allowBots: 'yes' }), /allowBots/);
 });
 
+// No header carries a lone surrogate, but a selector can hand one over: the lookup is refused and the
+// request passes, as after any failed lookup.
+test('an agent holding a lone surrogate fails the lookup and lets the request through', async () => {
+    const o = origin('verified');
+    const c = createCore({ client: o.client, blockCondition: { isBot: true }, allowBots: true, onWarn: () => {} },
+        selectors.defaultIpSelector, () => `Googlebot ${String.fromCharCode(0xd800)}`);
+    const lookup = await c.evaluate(request());
+    assert.deepEqual([lookup.error?.kind, lookup.blocked, o.agents.length], ['bad_request', false, 0]);
+});
+
 // Counted at the cache the record is kept in (the client's own is off here). A header a visitor writes
 // held each address under its whole text, so 8 KB ones filled it and every new zone or spelling got an
 // address four more agents.
