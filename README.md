@@ -132,7 +132,7 @@ const result2 = await client.lookup('146.70.116.130');
 console.log(result2.isTor);  // false, no API request, result was cached
 ```
 
-You can change the default cache variables (max size, TTL, etc) on initialization, or even disable it. Each is a whole number from 1:
+You can change the default cache variables (max size, TTL, etc) on initialization, or even disable it. Each is a whole number from 1, and `max` at most 16,777,216 (no more than 8,388,608 addresses are held, past which a full cache cannot reliably evict):
 
 ```js
 const client = new InternetData({

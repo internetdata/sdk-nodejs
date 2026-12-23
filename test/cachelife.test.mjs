@@ -111,6 +111,19 @@ test('a cache TTL or size that is not a whole number from 1 is refused where it 
     }
 });
 
+// The cache is allocated for its size when it is built: through 3.6.1 a max of 2^32 threw a bare
+// RangeError, one of 100 million ran the process out of memory, and a full one past 2^23 could not evict.
+test('a cache size past 2^24 is refused where it is set, and no more than 2^23 are held', () => {
+    for (const max of [2 ** 24 + 1, 2 ** 32, Number.MAX_SAFE_INTEGER]) {
+        assert.throws(() => new InternetData({ fetch: api().fetch, cache: { max: max } }), (err) => {
+            assert.ok(err instanceof InternetDataError, `max ${max}: wrong error type`);
+            assert.deepEqual([err.kind, err.message], ['bad_request', 'cache.max must be at most 16777216']);
+            return true;
+        });
+    }
+    assert.equal(new InternetData({ fetch: api().fetch, cache: { max: 2 ** 24 } }).cache.max, 2 ** 23);
+});
+
 test('a null cache TTL or size reads as the default', async () => {
     const client = new InternetData({ fetch: api().fetch, cache: { ttlMs: null, max: null } });
 
