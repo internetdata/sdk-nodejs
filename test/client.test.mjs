@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { DEFAULT_BASE_URL, InternetData, InternetDataError, isBogon } from '../dist/index.js';
+import { withoutBackoff } from './backoff.mjs';
 
 const KEY = 'test-key';
 
@@ -615,6 +616,29 @@ test('an address, AS number or domain of the wrong type is refused before any re
     // Any other iterable of strings is taken.
     const batch = await c.client.lookupBatch(new Set(['10.0.0.1']));
     assert.deepEqual([...batch.keys()], ['10.0.0.1']);
+});
+
+// A lone surrogate has no percent-encoding, so through 3.6.1 `lookupAsn` and `lookupDomain` failed as a
+// network error after two retries with nothing sent, and a batch sent one on.
+test('an address, AS number or domain holding a lone surrogate is refused before any request', async () => {
+    const c = clientFor({ status: 400, body: { error: 'not a valid IP address' } }, { retries: 2 });
+    const refused = (name) => ({ kind: 'bad_request', message: `${name} must be well-formed Unicode, with no lone surrogate` });
+    for (const lone of [0xd800, 0xdfff]) {
+        const bad = String.fromCharCode(lone);
+        for (const ip of [`2606:4700:4700::1111%${bad}`, `fe80::1%${bad}`]) {
+            await withoutBackoff(() => assert.rejects(c.client.lookup(ip), refused('ip')));
+            await assert.rejects(c.client.lookupBatch(['8.8.8.8', ip]), refused('ips'));
+        }
+        await assert.rejects(c.client.lookup(`8.8.8.8${bad}`), { kind: 'bad_request' });
+        await assert.rejects(c.client.lookupBatch([`8.8.8.8${bad}`]), refused('ips'));
+        await withoutBackoff(() => assert.rejects(c.client.lookupAsn(`13335${bad}`), refused('asn')));
+        await withoutBackoff(() => assert.rejects(c.client.lookupDomain(`ex${bad}.com`), refused('domain')));
+    }
+    assert.deepEqual(c.calls, []);
+    // A surrogate pair is one character: the API is asked about it.
+    const paired = `${String.fromCodePoint(0x1f916)}.com`;
+    await assert.rejects(c.client.lookupDomain(paired), { kind: 'bad_request', message: 'not a valid IP address' });
+    assert.equal(decodeURIComponent(c.calls[0].url.pathname), `/domain/${paired}`);
 });
 
 function timeoutWarnings(t) {

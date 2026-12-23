@@ -287,6 +287,9 @@ export class InternetData {
         checkTimeout(options.timeoutMs);
         checkRetries(options.retries);
         const agent = checkUserAgent(options.userAgent);
+        if (typeof ip === 'string') {
+            checkWellFormed('ip', ip);
+        }
         // The API answers an AS or a domain at this path too, in a shape this
         // call cannot read, so one sent here failed as three retried server errors.
         if (typeof ip !== 'string' || !isAddress(unmapped(ip))) {
@@ -609,6 +612,9 @@ function checkAddresses(ips: unknown): string[] {
     if (asked === undefined || !asked.every((ip) => typeof ip === 'string')) {
         throw new InternetDataError('bad_request', 'ips must be an array of address strings');
     }
+    for (const ip of asked as string[]) {
+        checkWellFormed('ips', ip);
+    }
     return asked as string[];
 }
 
@@ -617,6 +623,9 @@ function checkAsn(asn: unknown): void {
     if (typeof asn !== 'number' && typeof asn !== 'string' && typeof asn !== 'bigint') {
         throw new InternetDataError('bad_request', 'asn must be a number');
     }
+    if (typeof asn === 'string') {
+        checkWellFormed('asn', asn);
+    }
 }
 
 // Anything else was sent as text, `null` as the path's own placeholder.
@@ -624,6 +633,7 @@ function checkDomain(domain: unknown): void {
     if (typeof domain !== 'string') {
         throw new InternetDataError('bad_request', 'domain must be a string');
     }
+    checkWellFormed('domain', domain);
 }
 
 /**
