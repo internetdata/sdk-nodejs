@@ -313,6 +313,62 @@ test('a bogon client address warns once and never reaches the network', async ()
     assert.match(warnings[0], /not a public address/);
 });
 
+// A header a visitor writes can name a different private address on every request: through 3.6.1 each
+// was a warning of its own, logged and remembered for as long as the process ran.
+test('a non-public client address warns once, whatever the address', async () => {
+    const { ips, warnings: expected, why } = data.middleware.bogonWarning;
+    let calls = 0;
+    const client = new InternetData({
+        cache: false,
+        fetch: async () => {
+            calls++;
+            return new Response(JSON.stringify(FREE), {
+                status: 200, headers: { 'content-type': 'application/json' },
+            });
+        },
+    });
+    const warnings = [];
+    const core = createCore(
+        { client: client, blockCondition: { isHosting: true }, onWarn: (m) => warnings.push(m) },
+        headerIpSelector('x-real-ip'),
+    );
+    for (const ip of ips) {
+        await core.evaluate(req({ 'x-real-ip': ip }));
+    }
+    assert.equal(warnings.length, expected, why);
+    assert.ok(warnings[0].includes(`resolved the client address as ${ips[0]}, which is not a public address`));
+    assert.equal(calls, 0);
+
+    await core.evaluate(req({ 'x-real-ip': '45.83.91.2' }));
+    await core.evaluate(req({ 'x-real-ip': '45.83.91.3' }));
+    assert.equal(calls, 2);
+    assert.equal(warnings.length, expected + 1);
+    assert.match(warnings[expected], /blockCondition names isHosting/);
+});
+
+// Counted at the Set the once-only record is kept in: one entry for 20,000 addresses.
+test('20,000 private addresses leave one warning and one entry in the record', async () => {
+    const warnings = [];
+    const core = createCore(
+        { client: new InternetData({ cache: false }), onWarn: (m) => warnings.push(m) },
+        headerIpSelector('x-real-ip'),
+    );
+    const add = Set.prototype.add;
+    let added = 0;
+    Set.prototype.add = function (value) {
+        added++;
+        return add.call(this, value);
+    };
+    try {
+        for (let i = 0; i < 20_000; i++) {
+            await core.evaluate(req({ 'x-real-ip': `10.${i >> 16}.${(i >> 8) & 255}.${i & 255}` }));
+        }
+    } finally {
+        Set.prototype.add = add;
+    }
+    assert.deepEqual([warnings.length, added], [1, 1]);
+});
+
 // A server listening on :: reports an IPv4 visitor as ::ffff:a.b.c.d, which
 // read whole is a bogon: every IPv4 visitor would pass unlooked-up, with a
 // warning blaming a proxy that was not there.
