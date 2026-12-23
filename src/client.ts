@@ -289,7 +289,9 @@ export class InternetData {
         // The API answers an AS or a domain at this path too, in a shape this
         // call cannot read, so one sent here failed as three retried server errors.
         if (typeof ip !== 'string' || !isAddress(unmapped(ip))) {
-            throw new InternetDataError('bad_request', `'${String(ip)}' is not an IP address: `
+            // Not `String` of an object, which throws for one with no prototype.
+            const shown = typeof ip === 'object' && ip !== null ? 'object' : String(ip);
+            throw new InternetDataError('bad_request', `'${shown}' is not an IP address: `
                 + 'look up an AS with lookupAsn, and a domain with lookupDomain');
         }
         const carried = unmapped(ip);
@@ -350,6 +352,7 @@ export class InternetData {
      * `bad_request`. A capped answer raises as `lookup`'s does, with an `AsnResult`.
      */
     async lookupAsn(asn: number, options: CallOptions = {}): Promise<AsnResult> {
+        checkAsn(asn);
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
         return unlessCapped(await withRetry(checkRetries(options.retries) ?? this.retries, async () => {
             const res = await deadline(timeoutMs, (signal) => lookupAsn({
@@ -369,6 +372,7 @@ export class InternetData {
      * `bad_request`. A capped answer raises as `lookup`'s does, with a `DomainResult`.
      */
     async lookupDomain(domain: string, options: CallOptions = {}): Promise<DomainResult> {
+        checkDomain(domain);
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
         return unlessCapped(await withRetry(checkRetries(options.retries) ?? this.retries, async () => {
             const res = await deadline(timeoutMs, (signal) => lookupDomain({
@@ -431,7 +435,8 @@ export class InternetData {
      * on its address and agent. An entry the API answers with a `429` is its own
      * `quota_exceeded`, and one whose `capReached` is true (none is today) is
      * a `CappedAnswerError` carrying the answer as `result`, cached or not; the
-     * batch still returns.
+     * batch still returns. `ips` that is a string, not iterable, or holding
+     * anything but strings is refused as `bad_request` before anything is sent.
      */
     async lookupBatch(
         ips: Iterable<string>, options: BatchOptions = {},
@@ -440,7 +445,7 @@ export class InternetData {
         checkTimeout(options.timeoutMs);
         checkRetries(options.retries);
         const agents = checkUserAgents(options.userAgents);
-        const asked = [...new Set(ips)];
+        const asked = checkAddresses(ips);
         const sent = asked.map(wireAddress);
         const unique = [...new Set(sent)];
         const out = new Map<string, Result | InternetDataError>();
@@ -590,6 +595,34 @@ function checkCacheOption(name: 'max' | 'ttlMs', value: number | null | undefine
         throw new InternetDataError('bad_request', `cache.max must be at most ${CACHE_MAX}`);
     }
     return value;
+}
+
+/**
+ * A batch's addresses, duplicates dropped. A string is iterable too, and through 3.6.1 one passed
+ * for the list was looked up a character at a time.
+ */
+function checkAddresses(ips: unknown): string[] {
+    const iterable = typeof ips !== 'string'
+        && typeof (ips as Partial<Iterable<unknown>> | null | undefined)?.[Symbol.iterator] === 'function';
+    const asked = iterable ? [...new Set(ips as Iterable<unknown>)] : undefined;
+    if (asked === undefined || !asked.every((ip) => typeof ip === 'string')) {
+        throw new InternetDataError('bad_request', 'ips must be an array of address strings');
+    }
+    return asked as string[];
+}
+
+// A number written as a string is sent as one, for the API to judge, as it always was.
+function checkAsn(asn: unknown): void {
+    if (typeof asn !== 'number' && typeof asn !== 'string' && typeof asn !== 'bigint') {
+        throw new InternetDataError('bad_request', 'asn must be a number');
+    }
+}
+
+// Anything else was sent as text, `null` as the path's own placeholder.
+function checkDomain(domain: unknown): void {
+    if (typeof domain !== 'string') {
+        throw new InternetDataError('bad_request', 'domain must be a string');
+    }
 }
 
 /**

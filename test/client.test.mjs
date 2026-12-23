@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { DEFAULT_BASE_URL, InternetData, InternetDataError } from '../dist/index.js';
+import { DEFAULT_BASE_URL, InternetData, InternetDataError, isBogon } from '../dist/index.js';
 
 const KEY = 'test-key';
 
@@ -589,6 +589,32 @@ test('a zoned public address is sent as passed, and a zoned IPv4 is no address',
     assert.equal(decodeURIComponent(c.calls[0].url.pathname), `/${zoned}`);
     await assert.rejects(c.client.lookup('10.0.0.1%eth0'), { kind: 'bad_request', message: /is not an IP address/ });
     assert.equal(c.calls.length, 1);
+});
+
+// Through 3.6.1 `isBogon(null)` and a batch holding one threw a bare TypeError, as `lookup` did an object
+// with no prototype; a batch given one string looked up each of its characters, and one given none
+// answered nothing; and `lookupAsn` and `lookupDomain` sent `null` or the path's own placeholder.
+test('an address, AS number or domain of the wrong type is refused before any request', async () => {
+    const c = clientFor({ status: 400, body: { error: 'not a valid IP address' } });
+    for (const ip of [null, undefined, 5, {}, ['8.8.8.8'], Object.create(null)]) {
+        assert.equal(c.client.isBogon(ip), false);
+        assert.equal(isBogon(ip), false);
+        await assert.rejects(c.client.lookup(ip), { kind: 'bad_request', message: /is not an IP address/ });
+    }
+    const refused = { kind: 'bad_request', message: 'ips must be an array of address strings' };
+    for (const ips of ['8.8.8.8', null, undefined, 5, {}, ['8.8.8.8', 5], [null]]) {
+        await assert.rejects(c.client.lookupBatch(ips), refused, String(ips));
+    }
+    for (const asn of [null, undefined, {}, Object.create(null), [1]]) {
+        await assert.rejects(c.client.lookupAsn(asn), { kind: 'bad_request', message: 'asn must be a number' });
+    }
+    for (const domain of [null, undefined, 5, {}, Object.create(null)]) {
+        await assert.rejects(c.client.lookupDomain(domain), { kind: 'bad_request', message: 'domain must be a string' });
+    }
+    assert.deepEqual(c.calls, []);
+    // Any other iterable of strings is taken.
+    const batch = await c.client.lookupBatch(new Set(['10.0.0.1']));
+    assert.deepEqual([...batch.keys()], ['10.0.0.1']);
 });
 
 function timeoutWarnings(t) {

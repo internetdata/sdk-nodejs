@@ -9,9 +9,13 @@ import { toResult, type LookupResponse, type Result } from './types.js';
  * The API answers one from the address alone, so the client answers them
  * itself and they never cost a request. An IPv4-mapped address
  * (`::ffff:8.8.8.8`) is judged as the IPv4 address it carries, and an IPv6
- * address with a zone (`fe80::1%eth0`) without it.
+ * address with a zone (`fe80::1%eth0`) without it. Anything that is not a string
+ * is `false`.
  */
 export function isBogon(ip: string): boolean {
+    if (typeof ip !== 'string') {
+        return false;
+    }
     const addr = unmapped(unzoned(ip));
     if (addr.includes(':')) {
         const a = v6ToInt(addr);
