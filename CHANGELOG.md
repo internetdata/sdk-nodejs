@@ -2,6 +2,26 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.6.2 - 2026-12-23
+
+### Fixes
+
+- A batch refuses an address holding a lone surrogate alone ([`8f9f8d9`](https://github.com/internetdata/sdk-nodejs/commit/8f9f8d97f27ac0ffd97b18877491e1323cc91eda))
+- Judge an address of thousands of characters at once ([`bf2f27c`](https://github.com/internetdata/sdk-nodejs/commit/bf2f27c14a679e062acd067e7e8fd53b39dbf3ff))
+- Refuse an address, AS number or domain holding a lone surrogate ([`2d9eae0`](https://github.com/internetdata/sdk-nodejs/commit/2d9eae0cd87f737697feee506e17b79c62ad2667))
+- Refuse a user agent holding a lone surrogate as bad_request ([`21568da`](https://github.com/internetdata/sdk-nodejs/commit/21568da798291639653f5a5a1c95c47e891a381a))
+- Refuse an address, AS number or domain of the wrong type as bad_request ([`b39b336`](https://github.com/internetdata/sdk-nodejs/commit/b39b3368db830fa115e9b7376e327a5f5a8cf928))
+- Refuse a cache size past 16,777,216 and hold at most 8,388,608 addresses ([`c7f1a33`](https://github.com/internetdata/sdk-nodejs/commit/c7f1a336e031c3cd043ffc5bfdf838af407f0754))
+- Middleware: allowBots remembers only a public client address ([`6ffc499`](https://github.com/internetdata/sdk-nodejs/commit/6ffc499acd61ca21a1ae350463db62734661a22e))
+- Middleware: name a non-public client address without its zone ([`dcdcfa6`](https://github.com/internetdata/sdk-nodejs/commit/dcdcfa664aa6519be7d9254dfa8845396b741bde))
+- Middleware: warn of a non-public client address once, whatever the address ([`5890c63`](https://github.com/internetdata/sdk-nodejs/commit/5890c63f69a95ef77bbbc5dfb8fabe1c779e9325))
+- Cache: one entry for every spelling of an IPv6 address ([`65aeff7`](https://github.com/internetdata/sdk-nodejs/commit/65aeff70b0f91975ef142179f17ebd9fcb9fe92b))
+- Spec 2026.12.22.2: a spent quota, and is_tor as any Tor node ([`da47f76`](https://github.com/internetdata/sdk-nodejs/commit/da47f7605122cea957cd62c6b379031961288ed0))
+- Middleware: allowBots sends the User-Agent of 14 more named crawlers ([`253b4b0`](https://github.com/internetdata/sdk-nodejs/commit/253b4b0c4d984f6c2bf17d7e78db7843f19c802d))
+- Answer a private IPv6 address with a zone locally ([`f45135e`](https://github.com/internetdata/sdk-nodejs/commit/f45135e7545172c0833bc63ce5695e5a495c0e70))
+- Spec 2026.12.22: the 429 for a spent keyless quota, and how sure a confidence is ([`3d13131`](https://github.com/internetdata/sdk-nodejs/commit/3d13131af2c3863f29f401e69bb10e7418f37777))
+- Middleware: allowBots sends the User-Agent of Klaviyo's crawler ([`96ff743`](https://github.com/internetdata/sdk-nodejs/commit/96ff743673c0789f2c9dcb677cb9a0f601e6d37c))
+
 ## 3.6.1 - 2026-12-21
 
 ### Fixes
