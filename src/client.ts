@@ -168,6 +168,8 @@ export interface BatchOptions extends CallOptions {
     /**
      * Each address's `User-Agent`, keyed by the address as you pass it in `ips`, sent as
      * `lookup`'s `userAgent` is. An address left out, or given the empty string, sends none.
+     * Spellings of one address are one entry of the request, so give them one agent: the last
+     * listed for any of them is sent.
      */
     userAgents?: Readonly<Record<string, string>> | ReadonlyMap<string, string>;
 }
@@ -440,7 +442,9 @@ export class InternetData {
      * `quota_exceeded`, and one whose `capReached` is true (none is today) is
      * a `CappedAnswerError` carrying the answer as `result`, cached or not; the
      * batch still returns. `ips` that is a string, not iterable, or holding
-     * anything but strings is refused as `bad_request` before anything is sent.
+     * anything but strings is refused as `bad_request` before anything is sent,
+     * and an address holding a lone surrogate is that entry's `bad_request`,
+     * never sent.
      */
     async lookupBatch(
         ips: Iterable<string>, options: BatchOptions = {},
@@ -461,6 +465,11 @@ export class InternetData {
         const shared: [string, Promise<Result | undefined>][] = [];
         const led = new Map<string, PromiseWithResolvers<Result>>();
         for (const ip of unique) {
+            // Its own error, never sent: one bad entry cannot lose the rest.
+            if (!ip.isWellFormed()) {
+                out.set(ip, illFormed('ip'));
+                continue;
+            }
             if (isBogon(ip)) {
                 out.set(ip, bogonResult(ip));
                 continue;
@@ -612,9 +621,6 @@ function checkAddresses(ips: unknown): string[] {
     if (asked === undefined || !asked.every((ip) => typeof ip === 'string')) {
         throw new InternetDataError('bad_request', 'ips must be an array of address strings');
     }
-    for (const ip of asked as string[]) {
-        checkWellFormed('ips', ip);
-    }
     return asked as string[];
 }
 
@@ -657,8 +663,12 @@ function checkUserAgent(userAgent: unknown): string | undefined {
 // A lone surrogate has no percent-encoding, so a URL holding one failed as a retried network error.
 function checkWellFormed(name: string, value: string): void {
     if (!value.isWellFormed()) {
-        throw new InternetDataError('bad_request', `${name} must be well-formed Unicode, with no lone surrogate`);
+        throw illFormed(name);
     }
+}
+
+function illFormed(name: string): InternetDataError {
+    return new InternetDataError('bad_request', `${name} must be well-formed Unicode, with no lone surrogate`);
 }
 
 /** A batch's user agents, keyed by each address as the batch sends it, every empty one dropped. */

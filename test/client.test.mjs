@@ -625,12 +625,15 @@ test('an address, AS number or domain holding a lone surrogate is refused before
     const refused = (name) => ({ kind: 'bad_request', message: `${name} must be well-formed Unicode, with no lone surrogate` });
     for (const lone of [0xd800, 0xdfff]) {
         const bad = String.fromCharCode(lone);
-        for (const ip of [`2606:4700:4700::1111%${bad}`, `fe80::1%${bad}`]) {
+        for (const ip of [`2606:4700:4700::1111%${bad}`, `fe80::1%${bad}`, `8.8.8.8${bad}`]) {
             await withoutBackoff(() => assert.rejects(c.client.lookup(ip), refused('ip')));
-            await assert.rejects(c.client.lookupBatch(['8.8.8.8', ip]), refused('ips'));
+            // In a batch it is that entry's error alone: the others are answered.
+            const out = await c.client.lookupBatch(['10.0.0.1', ip]);
+            assert.deepEqual([...out.keys()], ['10.0.0.1', ip]);
+            assert.equal(out.get('10.0.0.1').isBogon, true);
+            const { kind, message } = out.get(ip);
+            assert.deepEqual({ kind: kind, message: message }, refused('ip'));
         }
-        await assert.rejects(c.client.lookup(`8.8.8.8${bad}`), { kind: 'bad_request' });
-        await assert.rejects(c.client.lookupBatch([`8.8.8.8${bad}`]), refused('ips'));
         await withoutBackoff(() => assert.rejects(c.client.lookupAsn(`13335${bad}`), refused('asn')));
         await withoutBackoff(() => assert.rejects(c.client.lookupDomain(`ex${bad}.com`), refused('domain')));
     }
