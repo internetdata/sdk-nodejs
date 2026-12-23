@@ -255,7 +255,9 @@ export class InternetData {
      * request rather than sending their own, and take its answer, sent under the
      * options of the call that led it. An IPv4-mapped address
      * (`::ffff:8.8.8.8`) is the IPv4 address it carries: judged, sent and cached
-     * as that, so the answer names `8.8.8.8`. A bogon's answer carries no
+     * as that, so the answer names `8.8.8.8`. An IPv6 address with a zone
+     * (`fe80::1%eth0`) is judged without it, and a bogon's answer names it as
+     * passed, zone included. A bogon's answer carries no
      * `userAgent`. Anything that is not an IP address is refused as
      * `bad_request` before it is sent: an AS is `lookupAsn`'s, and a domain
      * `lookupDomain`'s.

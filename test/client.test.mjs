@@ -565,6 +565,32 @@ test('a Retry-After past what setTimeout holds waits the backoff, with no warnin
     assert.deepEqual(warnings, []);
 });
 
+// A peer on a local interface arrives with its zone (`fe80::1%eth0`), which is no part of the address:
+// through 3.6.1 `lookup` refused each as no address, and a batch sent it to the API, which refuses it.
+test('a zoned bogon is answered with no request, under the text passed', async () => {
+    const c = clientFor({ status: 400, body: { error: 'not a valid IP address' } });
+    const zoned = ['fe80::1%eth0', '::1%lo', 'fe80::1%12', '::ffff:10.0.0.1%eth0'];
+    for (const ip of zoned) {
+        const r = await c.client.lookup(ip);
+        assert.deepEqual([r.isBogon, r.ip, r.raw.ip], [true, ip, ip]);
+    }
+    const batch = await c.client.lookupBatch(zoned);
+    assert.deepEqual([...batch.keys()], zoned);
+    for (const [ip, r] of batch) {
+        assert.deepEqual([r.isBogon, r.ip], [true, ip]);
+    }
+    assert.deepEqual(c.calls, []);
+});
+
+test('a zoned public address is sent as passed, and a zoned IPv4 is no address', async () => {
+    const c = clientFor({ status: 400, body: { error: 'not a valid IP address' } });
+    const zoned = '2606:4700:4700::1111%eth0';
+    await assert.rejects(c.client.lookup(zoned), { kind: 'bad_request', message: 'not a valid IP address' });
+    assert.equal(decodeURIComponent(c.calls[0].url.pathname), `/${zoned}`);
+    await assert.rejects(c.client.lookup('10.0.0.1%eth0'), { kind: 'bad_request', message: /is not an IP address/ });
+    assert.equal(c.calls.length, 1);
+});
+
 function timeoutWarnings(t) {
     const seen = [];
     const listener = (warning) => {
