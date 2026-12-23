@@ -1,6 +1,6 @@
 import { LRUCache } from 'lru-cache';
 
-import { isBogon, wireAddress } from '../bogon.js';
+import { isBogon, isWritten, unzoned, wireAddress } from '../bogon.js';
 import { InternetData, type CacheOptions } from '../client.js';
 import { InternetDataError } from '../errors.js';
 import type { Result } from '../types.js';
@@ -200,7 +200,7 @@ export function createCore<Req>(
                 // Expected in local development. Anywhere else it means a proxy
                 // sits in front and its own address is what reached us. Once for the
                 // kind, not the address: a header a visitor writes names a new one at will.
-                warn(`resolved the client address as ${ip}, which is not a public address. `
+                warn(`resolved the client address as ${logged(ip)}, which is not a public address. `
                     + 'If this application runs behind a proxy or load balancer, configure its '
                     + 'trusted-proxy setting or pass an ipSelector that reads your edge\'s header.',
                 'non-public client address');
@@ -440,6 +440,13 @@ function oncePerMinute(sink: (message: string) => void): (message: string) => vo
 }
 
 const SPENT_LOG_INTERVAL_MS = 60_000;
+
+// A visitor can write the header the address came from, so a log line takes no zone, which is any text
+// at all, and no spelling but a usual one.
+function logged(ip: string): string {
+    const address = unzoned(ip);
+    return isWritten(address) ? address : 'one written in no usual form';
+}
 
 // A misconfiguration is the same on every request, so saying so once is a
 // warning and saying so a million times is an outage of its own. A message

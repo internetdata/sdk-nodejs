@@ -369,6 +369,34 @@ test('20,000 private addresses leave one warning and one entry in the record', a
     assert.deepEqual([warnings.length, added], [1, 1]);
 });
 
+// The text after a zone's % is whatever the visitor wrote, escape codes included.
+test('the warning names a zoned address without its zone', async () => {
+    const { zoned, why } = data.middleware.bogonWarning;
+    const warnings = [];
+    const core = createCore(
+        { client: new InternetData(), onWarn: (m) => warnings.push(m) }, headerIpSelector('x-real-ip'),
+    );
+    const lookup = await core.evaluate(req({ 'x-real-ip': zoned.ip }));
+    assert.deepEqual([lookup.ip, lookup.result?.isBogon], [zoned.ip, true], 'the request keeps the text');
+    assert.equal(warnings.length, 1, why);
+    assert.ok(warnings[0].includes(`resolved the client address as ${zoned.names}, which is not a public address`), warnings[0]);
+    assert.ok(!warnings[0].includes('forged') && !warnings[0].includes('\u001b'), warnings[0]);
+});
+
+// The parser reads more than the usual spellings, so a header can write a private address at any length.
+test('the warning prints no odd or long spelling of a private address', async () => {
+    for (const ip of [`10.0.0.${'0'.repeat(8192)}1`, ':'.repeat(8192), '10.\t0.0.1']) {
+        const warnings = [];
+        const core = createCore(
+            { client: new InternetData(), onWarn: (m) => warnings.push(m) }, headerIpSelector('x-real-ip'),
+        );
+        const lookup = await core.evaluate(req({ 'x-real-ip': ip }));
+        assert.equal(lookup.result?.isBogon, true, ip.slice(0, 20));
+        assert.equal(warnings.length, 1, ip.slice(0, 20));
+        assert.ok(warnings[0].length < 300 && !warnings[0].includes('\t'), warnings[0].slice(0, 120));
+    }
+});
+
 // A server listening on :: reports an IPv4 visitor as ::ffff:a.b.c.d, which
 // read whole is a bogon: every IPv4 visitor would pass unlooked-up, with a
 // warning blaming a proxy that was not there.
