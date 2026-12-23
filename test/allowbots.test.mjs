@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { LRUCache } from 'lru-cache';
+
 import { InternetData } from '../dist/index.js';
 import { bindSelectors, createCore, MAX_AGENTS_PER_ADDRESS, missingMembers, namesCrawler } from '../dist/middleware/index.js';
 
@@ -212,4 +214,41 @@ test('allowBots is checked when the middleware is built', () => {
     assert.throws(() => createCore({ client: o.client, allowBots: true }, selectors.defaultIpSelector),
         /User-Agent/);
     assert.throws(() => core(o, { allowBots: 'yes' }), /allowBots/);
+});
+
+// Counted at the cache the record is kept in (the client's own is off here). A header a visitor writes
+// held each address under its whole text, so 8 KB ones filled it and every new zone or spelling got an
+// address four more agents.
+test('allowBots keeps a record for a public address alone, under its own text', async (t) => {
+    const set = t.mock.method(LRUCache.prototype, 'set');
+    const o = origin('verified');
+    const c = createCore({ client: o.client, allowBots: true, onWarn: () => {} },
+        selectors.headerIpSelector('x-real-ip'), selectors.userAgentSelector);
+    const ask = (ip, agent = GOOGLEBOT) => c.evaluate(request({ 'x-real-ip': ip, 'user-agent': agent }));
+
+    const long = 'z'.repeat(8192);
+    for (let i = 0; i < 500; i++) {
+        for (const ip of [
+            `${long}${i}`, `fe80::1%${long}${i}`, `2001:4860:4801:10::1%${long}${i}`,
+            `8.8.8.${'0'.repeat(8192)}${(i % 200) + 1}`,
+        ]) {
+            await ask(ip);
+        }
+    }
+    for (const ip of ['10.0.0.1', '::1', '999.1.1.1', '2001:4860:4801:10::1%a']) {
+        await ask(ip);
+    }
+    assert.equal(set.mock.callCount(), 0);
+    assert.ok(o.agents.every((agent) => agent === null), 'no agent goes with an address that earns no record');
+
+    o.agents.length = 0;
+    const spellings = [
+        '2001:4860:4801:10::1', '2001:4860:4801:0010:0:0:0:0001', '2001:4860:4801:10::1%a',
+        '2001:4860:4801:10::1%b', '::ffff:66.249.66.1', '66.249.66.1',
+    ];
+    for (const [i, ip] of spellings.entries()) {
+        await ask(ip, crawler(i));
+    }
+    assert.deepEqual(set.mock.calls.map((call) => call.arguments[0]),
+        ['2001:4860:4801:10::1', '2001:4860:4801:10::1', '66.249.66.1', '66.249.66.1']);
 });
