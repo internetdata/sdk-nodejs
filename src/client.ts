@@ -215,7 +215,7 @@ export class InternetData {
         // Every path appended starts with a slash, and a second one is another
         // path, which the API answers with a redirect.
         const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
-        this.client = createClient(createConfig({
+        this.client = portable(createConfig({
             baseUrl: baseUrl,
             // Without a key there is no auth callback, so no `Authorization` header is
             // sent at all, rather than an empty one.
@@ -243,7 +243,7 @@ export class InternetData {
         this.database = new DatabaseApi(this.client, this.retries, this.timeoutMs, fetchImpl);
         // The authorization server is the apex, not the API host, and its
         // requests carry no credential at all.
-        const authServer = createClient(createConfig({ baseUrl: apexOf(baseUrl), fetch: fetchImpl }));
+        const authServer = portable(createConfig({ baseUrl: apexOf(baseUrl), fetch: fetchImpl }));
         this.oauth = new OauthApi(authServer, this.retries, this.timeoutMs);
     }
 
@@ -1001,6 +1001,16 @@ function checkApiKey(apiKey: unknown): string | undefined {
  */
 function bearerOnly(apiKey: string): (auth: { scheme?: string }) => string | undefined {
     return (auth) => (auth.scheme === 'bearer' ? apiKey : undefined);
+}
+
+/**
+ * The generated client, for every runtime. It builds a `Request` from a call's options as they are, and one of those is
+ * `client`, itself, where Deno's `Request` takes a `client` of its own and throws on any other.
+ */
+function portable(config: Parameters<typeof createClient>[0]): Client {
+    const generated = createClient(config);
+    const without = (send: Client['get']) => ((options) => send({ ...options, client: undefined } as typeof options)) as Client['get'];
+    return { ...generated, get: without(generated.get), post: without(generated.post) };
 }
 
 /**
