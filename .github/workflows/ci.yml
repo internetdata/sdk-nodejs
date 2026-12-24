@@ -19,6 +19,7 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
       - run: pnpm run test
 
   # Deno runs the same package on its own fetch and Request, which take options Node.js's don't.
