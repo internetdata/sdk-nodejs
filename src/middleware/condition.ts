@@ -38,8 +38,18 @@ type ConditionOn<T> = {
  *
  * ```ts
  * { location: { country: ['CU', 'IR', 'KP'] } }
- * { isHosting: true, asn: { type: 'hosting' } }
- * { isResproxy: true, resproxy: { hits: { gte: 5 } } }
+ * [{ isVpn: true }, { isTor: true }]
+ * { isDcproxy: true, dcproxy: { hits: { gte: 5 } } }
+ * ```
+ *
+ * A rule on residential proxies or hosting also refuses people on iCloud Private Relay, Apple's
+ * service for iPhone and Mac users, whose addresses are often seen as both. To act on either, decide
+ * in your own handler and check `isRelay` first:
+ *
+ * ```ts
+ * if (lookup.result?.isRelay !== true && lookup.result?.isHosting === true) {
+ *     // your own step: a challenge, a second look, a refusal
+ * }
  * ```
  *
  * A list means OR, so any one of its entries blocking is enough. A member the
