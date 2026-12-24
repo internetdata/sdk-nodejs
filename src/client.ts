@@ -738,7 +738,10 @@ function unreadableEntry(ip: string): InternetDataError {
     return new InternetDataError('server_error', `unreadable batch answer for ${ip}, status 200`, 200);
 }
 
-/** The licensed database downloads. Access is granted by contract, not self-serve. */
+/**
+ * The licensed database downloads. Access is granted by contract, not self-serve, and every
+ * organization holds the Open databases from the start.
+ */
 export class DatabaseApi {
     constructor(
         private readonly client: Client,
