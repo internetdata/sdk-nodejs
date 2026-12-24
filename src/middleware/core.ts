@@ -490,6 +490,8 @@ function report(action: MissingFieldAction, warn: (message: string) => void, mes
 }
 
 // A key that is refused or past its quota is refused on every request, so the log says so once a minute.
+// These lines are written while a request is being let through, so a sink that throws, such as a logger's
+// method handed over without its logger, sends the line to the console rather than failing the request.
 function oncePerMinute(sink: (message: string) => void): (message: string) => void {
     let last = -Infinity;
     return (message) => {
@@ -498,7 +500,11 @@ function oncePerMinute(sink: (message: string) => void): (message: string) => vo
             return;
         }
         last = now;
-        sink(message);
+        try {
+            sink(message);
+        } catch (err) {
+            console.error(message, err);
+        }
     };
 }
 
