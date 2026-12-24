@@ -2,6 +2,25 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.7.0 - 2026-12-24
+
+### Features
+
+- Middleware: say when a lookup fails, and when no API key is set ([`6f7cee8`](https://github.com/internetdata/sdk-nodejs/commit/6f7cee88071494c1b0c6feecac4ea70ae2df515b))
+
+### Fixes
+
+- Middleware: a log function that throws no longer fails the request ([`13e8f09`](https://github.com/internetdata/sdk-nodejs/commit/13e8f09093d01cb04cd7adbd42c53ae4e1158e38))
+- Find the middleware types under moduleResolution node ([`86e5818`](https://github.com/internetdata/sdk-nodejs/commit/86e58181c7b3ecc6073975d5a1d17ca17d2f496e))
+- Read as an address only text that is one ([`7fecd2a`](https://github.com/internetdata/sdk-nodejs/commit/7fecd2a7f292c08d331c275401360b70a01de0d8))
+- Retry a download redirect with no Location, or an empty one, as a server_error ([`161016e`](https://github.com/internetdata/sdk-nodejs/commit/161016e33e1339f3119b5b9611d3b458da1159cd))
+- Refuse a database ID or build holding a lone surrogate as bad_request ([`83515c1`](https://github.com/internetdata/sdk-nodejs/commit/83515c1b2631a4aa54635b47ef89a5e329a4a3ab))
+- Middleware: refuse a skip or ipSelector that is no function when it is built ([`7e6650f`](https://github.com/internetdata/sdk-nodejs/commit/7e6650ffb51e46e24f28bcba0cbd86552df2cf2c))
+- Refuse a middleware timeout or retry count no lookup can run when it is built ([`0c6bc20`](https://github.com/internetdata/sdk-nodejs/commit/0c6bc202d483ff1a1b622c7f35b31234a1df8d7a))
+- Middleware: report a misspelled bound operator by its path ([`4559414`](https://github.com/internetdata/sdk-nodejs/commit/4559414e9fcc30eeeede3f294333f3109e92a754))
+- Middleware: cut a long User-Agent to the 1,024 bytes the API reads ([`da45a0f`](https://github.com/internetdata/sdk-nodejs/commit/da45a0fd7bfb8dedf0e8bc3b4485609603cac51d))
+- Middleware: allowBots sends the User-Agent of 8 more named crawlers ([`5bc76ca`](https://github.com/internetdata/sdk-nodejs/commit/5bc76ca89532ed6890ed12d855bf07af2dc9a209))
+
 ## 3.6.3 - 2026-12-23
 
 ### Fixes
