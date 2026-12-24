@@ -484,6 +484,10 @@ test("the client's timeoutMs bounds every OAuth request", async () => {
         'exchangeDeviceCode': () => client.oauth.exchangeDeviceCode('internetdata-cli', 'mo_dc_x'),
         'exchangeRefreshToken': () => client.oauth.exchangeRefreshToken('internetdata-cli', 'mo_rt_x'),
         'revoke': () => client.oauth.revoke('internetdata-cli', 'mo_rt_x'),
+        'register': () => client.oauth.register(['http://127.0.0.1/cb']),
+        'exchangeAuthorizationCode': () => client.oauth.exchangeAuthorizationCode(
+            'internetdata-cli', 'mo_ac_x', 'v'.repeat(43), 'http://127.0.0.1/cb',
+        ),
         'pollDeviceToken': () => client.oauth.pollDeviceToken('internetdata-cli', DEVICE),
     };
     for (const [name, call] of Object.entries(calls)) {

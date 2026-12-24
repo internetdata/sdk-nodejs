@@ -331,6 +331,10 @@ const PER_CALL = {
     'oauth.exchangeDeviceCode': (c, o) => c.oauth.exchangeDeviceCode('your-client-id', 'mo_dc_x', o),
     'oauth.exchangeRefreshToken': (c, o) => c.oauth.exchangeRefreshToken('your-client-id', 'mo_rt_x', o),
     'oauth.revoke': (c, o) => c.oauth.revoke('your-client-id', 'mo_rt_x', o),
+    'oauth.register': (c, o) => c.oauth.register(['http://127.0.0.1/cb'], o),
+    'oauth.exchangeAuthorizationCode': (c, o) => c.oauth.exchangeAuthorizationCode(
+        'your-client-id', 'mo_ac_x', 'v'.repeat(43), 'http://127.0.0.1/cb', o,
+    ),
     // Waits nothing, and parks rather than spinning if the poll never ends.
     'oauth.pollDeviceToken': (c, o) => {
         let waits = 0;
