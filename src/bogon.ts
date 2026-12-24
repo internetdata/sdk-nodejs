@@ -10,7 +10,8 @@ import { toResult, type LookupResponse, type Result } from './types.js';
  * itself and they never cost a request. An IPv4-mapped address
  * (`::ffff:8.8.8.8`) is judged as the IPv4 address it carries, and an IPv6
  * address with a zone (`fe80::1%eth0`) without it. Anything that is not a string
- * is `false`.
+ * is `false`, and so is a string that is no address. That makes this no guard on a
+ * host name: a URL parser reads `0x7f.0.0.1` as `127.0.0.1`.
  */
 export function isBogon(ip: string): boolean {
     if (typeof ip !== 'string') {
