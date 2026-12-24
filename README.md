@@ -267,7 +267,7 @@ const written = await client.database.download('vpn_ip_v1', 'mmdb', './vpn_ip_v1
 console.log(`${written} bytes`);
 ```
 
-The bytes go to a neighboring `.part` file and the name only appears once the transfer completes, so an interruption cannot leave a truncated file that reads as a whole database. You can pass a writable stream instead of a path, in which case it stays yours to close and gets no such treatment.
+The bytes go to a neighboring `.part` file and the name only appears once the transfer completes, so an interruption cannot leave a truncated file that reads as a whole database. You can pass a writable stream instead of a path, which gets no such treatment: `download` ends it once the file is written, so write nothing to it afterwards, and destroys it if the transfer fails part way.
 
 Or take the link and run the transfer yourself. The API answers a redirect to time-limited object storage, and that URL authorizes itself, so it can be handed to something holding no API key:
 

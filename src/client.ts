@@ -35,7 +35,7 @@ import type {
 
 /**
  * Where `download` puts the bytes: a path to write, or a stream you opened
- * yourself and will close yourself.
+ * yourself, which `download` ends once the file is written and destroys if the transfer fails.
  */
 export type DownloadDestination = string | Writable;
 
@@ -866,9 +866,11 @@ export class DatabaseApi {
      * `destination` is either a path or a writable stream you opened yourself.
      * A path is written through a neighboring `.part` file and renamed on
      * completion, so a transfer that dies half way leaves no truncated file
-     * that reads as a whole database; a stream you pass is written as-is and
-     * stays yours to close. Nothing is ever held in memory beyond a single
-     * chunk, whatever the file weighs.
+     * that reads as a whole database. A stream you pass is ended once the file is
+     * written, so write nothing to it afterwards, and destroyed if the transfer
+     * fails part way. A call refused before the transfer leaves it untouched.
+     * Nothing is ever held in memory beyond a single chunk, whatever the file
+     * weighs.
      *
      * Returns the number of bytes written.
      *
