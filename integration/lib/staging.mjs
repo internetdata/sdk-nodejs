@@ -14,12 +14,11 @@ export const STAGING_ORIGIN = new URL(STAGING).origin;
 const require = createRequire(import.meta.url);
 export const INSTALLED_VERSION = require('@internetdata/internetdata/package.json').version;
 
-// 8 MiB. The staging organization is licensed for the two smallest published
-// families, a few hundred bytes each, so this is four orders of magnitude of
-// headroom - tripping it means the suite is pointed at something unintended,
-// which is exactly when a transfer must not go ahead. Published builds reach
-// several GiB, and the whole point of checking `metadata` first is that a
-// mistaken ID can never quietly pull one of them through CI.
+// 8 MiB. The file moved is the smallest the organization is licensed for, by the
+// size `metadata` gives, and past this none is: either the suite is pointed
+// somewhere unintended or the databases have outgrown CI. Published builds reach
+// several GiB, and checking `metadata` first is what keeps a mistaken ID from
+// ever pulling one of them through CI.
 export const CEILING = 8 * 1024 * 1024;
 
 // The suite runs against whatever the REGISTRY offers, which lags the working

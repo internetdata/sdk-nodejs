@@ -13,7 +13,7 @@ import { STAGING, needsVersion } from '../lib/staging.mjs';
 
 const NOT_YET = needsVersion('2.2.0', 'the oauth accessor');
 
-// The only client ID the server accepts, already public in the CLI's source.
+// A client the server registers, already public in the CLI's source.
 const CLIENT_ID = 'internetdata-cli';
 
 // The console's device page. The API is served at the apex here, so a page
