@@ -596,6 +596,20 @@ test('a zoned public address is sent as passed, and a zoned IPv4 is no address',
     assert.equal(c.calls.length, 1);
 });
 
+// Through 3.7.0 each was read as decimal and answered as a private address, where other systems read a
+// leading zero as octal or refuse it.
+test('an octet with a leading zero is no address', async () => {
+    const c = clientFor({ status: 400, body: { error: 'not a valid IP address' } });
+    for (const ip of ['010.0.0.1', '10.0.0.01', '127.0.0.001', '8.8.8.08', '00.0.0.0', '::ffff:010.0.0.1']) {
+        assert.equal(isBogon(ip), false, ip);
+        await assert.rejects(c.client.lookup(ip), { kind: 'bad_request', message: /is not an IP address/ }, ip);
+    }
+    assert.deepEqual(c.calls, []);
+    for (const ip of ['10.0.0.1', '0.0.0.0', '10.100.200.205', '::ffff:10.0.0.1']) {
+        assert.equal(isBogon(ip), true, ip);
+    }
+});
+
 // Through 3.6.1 `isBogon(null)` and a batch holding one threw a bare TypeError, as `lookup` did an object
 // with no prototype; a batch given one string looked up each of its characters, and one given none
 // answered nothing; and `lookupAsn` and `lookupDomain` sent `null` or the path's own placeholder.
