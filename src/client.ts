@@ -634,6 +634,13 @@ function checkAsn(asn: unknown): void {
     }
 }
 
+// A database's ID goes into the query, where a lone surrogate has no percent-encoding.
+function checkId(id: unknown): void {
+    if (typeof id === 'string') {
+        checkWellFormed('id', id);
+    }
+}
+
 // Anything else was sent as text, `null` as the path's own placeholder.
 function checkDomain(domain: unknown): void {
     if (typeof domain !== 'string') {
@@ -765,6 +772,7 @@ export class DatabaseApi {
      * only way to know what a transfer will cost before starting it.
      */
     async metadata(id: string): Promise<DatabaseMetadata> {
+        checkId(id);
         return withRetry(this.retries, async () => {
             const res = await deadline(this.timeoutMs, (signal) => databaseMetadataV2({
                 client: this.client, query: { id: id }, signal: signal,
@@ -780,6 +788,7 @@ export class DatabaseApi {
      * publishes is the API's choice, not ours.
      */
     async checksums(id: string, format: DatabaseFormat): Promise<DbChecksums> {
+        checkId(id);
         assertFormat(format);
         return withRetry(this.retries, async () => {
             const res = await deadline(this.timeoutMs, (signal) => databaseChecksumV2({
@@ -819,6 +828,7 @@ export class DatabaseApi {
     async downloadUrl(
         id: string, format: DatabaseFormat, options: DownloadUrlOptions = {},
     ): Promise<string> {
+        checkId(id);
         assertFormat(format);
         const build = checkBuild(options.build);
         const timeoutMs = checkTimeout(options.timeoutMs) ?? this.timeoutMs;
@@ -957,6 +967,7 @@ function checkBuild(build: unknown): string | undefined {
     if (typeof build !== 'string') {
         throw new InternetDataError('bad_request', `build must be a string, got ${typeof build}`);
     }
+    checkWellFormed('build', build);
     return build;
 }
 
