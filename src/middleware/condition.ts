@@ -18,9 +18,9 @@ type LeafCondition<T> =
                 : never;
 
 // A member the answer holds as a list (`web`'s rows, `pubproxy.protocols`) takes
-// a condition on one element, which matches when any element does.
+// a condition on one element, or a list of them for any-of.
 type MemberCondition<V> =
-    V extends readonly (infer E)[] ? MemberCondition<NonNullable<E>>
+    V extends readonly (infer E)[] ? MemberCondition<NonNullable<E>> | MemberCondition<NonNullable<E>>[]
         : V extends object ? ConditionOn<V>
             : LeafCondition<V> | false | null;
 
