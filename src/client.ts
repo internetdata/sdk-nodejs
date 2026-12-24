@@ -842,11 +842,15 @@ export class DatabaseApi {
             if (res.response === undefined) {
                 throw new InternetDataError('network', 'no response from the API');
             }
-            const location = res.response.headers.get('location');
-            if (res.response.status === 302 && location !== null) {
-                return location;
+            if (res.response.status === 302) {
+                const location = res.response.headers.get('location');
+                // Never the link: with none, or an empty one, there is nothing to fetch.
+                if (location !== null && location !== '') {
+                    return location;
+                }
+            } else {
+                unwrap<unknown>(res);
             }
-            unwrap<unknown>(res);
             throw new InternetDataError(
                 'server_error', 'expected a redirect to object storage', res.response.status,
             );

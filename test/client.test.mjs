@@ -670,6 +670,26 @@ test('a database ID or build holding a lone surrogate is refused before any requ
     assert.equal(calls, 0);
 });
 
+// Through 3.6.3 an empty Location came back as the link, and none at all was a bad_request sent once.
+test('a redirect with no Location, or an empty one, is a retried server_error', async () => {
+    for (const headers of [{}, { location: '' }]) {
+        let calls = 0;
+        const client = new InternetData({
+            apiKey: KEY, retries: 2,
+            fetch: async () => {
+                calls++;
+                return new Response(null, { status: 302, headers: headers });
+            },
+        });
+        await withoutBackoff(() => assert.rejects(client.database.downloadUrl('bogon_ip_v1', 'mmdb'), (err) => {
+            assert.ok(err instanceof InternetDataError);
+            assert.deepEqual([err.kind, err.status, err.retryable], ['server_error', 302, true]);
+            return true;
+        }));
+        assert.equal(calls, 3, JSON.stringify(headers));
+    }
+});
+
 function timeoutWarnings(t) {
     const seen = [];
     const listener = (warning) => {
