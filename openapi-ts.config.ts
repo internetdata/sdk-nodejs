@@ -8,9 +8,9 @@ import { defineConfig } from '@hey-api/openapi-ts';
 // wraps them and nothing exports them: v1 is a separate credential vocabulary
 // (`?apikey=` rather than a bearer key) kept alive for customers whose clients
 // cannot follow a redirect, and putting two ways to ask the same question in
-// front of a reader of this package would be a disservice to both. Dropping
-// them at generation time is not available - 0.99.0 declares `input.filters`
-// and `input.patch` and implements neither.
+// front of a reader of this package would be a disservice to both. They could be
+// left out here with `parser.filters.operations.include`, as the web SDK's
+// config does; under `input` the generator ignores a filter without a word.
 export default defineConfig({
     input: './spec/openapi.yaml',
     output: {
