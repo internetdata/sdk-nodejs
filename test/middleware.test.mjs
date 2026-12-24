@@ -491,7 +491,7 @@ test('selectors read what they say they read', () => {
 test('an unresolvable address warns and does not block', async () => {
     const warnings = [];
     const core = createCore(
-        { blockCondition: { isVpn: true }, onWarn: (m) => warnings.push(m) },
+        { apiKey: 'test-key', blockCondition: { isVpn: true }, onWarn: (m) => warnings.push(m) },
         () => undefined,
     );
     const out = await core.evaluate(req());
@@ -698,7 +698,7 @@ test('a spent quota logs at error level by default, once per middleware', async 
     assert.equal(warned.mock.callCount(), 0);
 });
 
-test('only a spent quota is logged: no other failure is, nor does it use up the minute', async () => {
+test('no other failure uses up the spent quota\'s minute', async () => {
     const q = data.middleware.quotaSpent;
     const modes = {
         serverError: () => [500, {}, { error: 'boom' }],
@@ -709,7 +709,7 @@ test('only a spent quota is logged: no other failure is, nor does it use up the 
     let mode = 'serverError';
     const logs = [];
     const core = createCore({
-        client: clientAnswering(() => modes[mode]()), onError: (m) => logs.push(m),
+        client: clientAnswering(() => modes[mode]()), onError: (m) => logs.push(m), onWarn: () => {},
     }, defaultIpSelector);
 
     for (const other of ['serverError', 'rateLimited', 'unauthorized']) {
@@ -718,11 +718,13 @@ test('only a spent quota is logged: no other failure is, nor does it use up the 
         assert.notEqual(out.error.kind, 'quota_exceeded', other);
         assert.equal(out.blocked, false, other);
     }
-    assert.deepEqual(logs, []);
+    assert.equal(logs.length, 1, logs.join('; '));
+    assert.match(logs[0], /unauthorized/);
 
     mode = 'spent';
     await core.evaluate(req());
-    assert.equal(logs.length, 1, 'the first spent quota still logs at once');
+    assert.equal(logs.length, 2, 'the first spent quota still logs at once');
+    assert.match(logs[1], /quota_exceeded/);
 
     const hung = new InternetData({ retries: 0, cache: false, fetch: () => new Promise(() => {}) });
     const timeouts = [];
@@ -731,4 +733,100 @@ test('only a spent quota is logged: no other failure is, nor does it use up the 
     }, defaultIpSelector);
     assert.equal((await slow.evaluate(req())).error.kind, 'network');
     assert.deepEqual(timeouts, []);
+});
+
+// Each failed lookup the corpus lists, end to end: let through unless failClosed, and said at the level it
+// names at most once a minute per middleware, with nothing of the answer or the request in the line.
+for (const c of data.middleware.failedLookups.cases) {
+    test(`a failed lookup is said as its sort asks: ${c.name}`, async (t) => {
+        const f = data.middleware.failedLookups;
+        t.after(() => mock.timers.reset());
+        mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+        for (const failClosed of [false, true]) {
+            const said = { error: [], warn: [] };
+            const core = createCore({
+                client: clientAnswering(() => [c.status, c.headers, c.body]), blockCondition: toIdiom(f.condition),
+                failClosed: failClosed, onError: (m) => said.error.push(m), onWarn: (m) => said.warn.push(m),
+            }, defaultIpSelector);
+            const passes = (failClosed ? f.expect.failClosed : f.expect.failOpen).passes;
+            const run = async () => {
+                const out = await core.evaluate(req());
+                assert.equal(out.blocked, !passes);
+                assert.equal(out.result, undefined);
+            };
+            for (let i = 0; i < 5; i++) {
+                await run();
+            }
+            if (c.log === null) {
+                assert.deepEqual(said, { error: [], warn: [] }, f.why);
+                continue;
+            }
+            const other = c.log.level === 'error' ? 'warn' : 'error';
+            assert.deepEqual([said[c.log.level].length, said[other].length], [1, 0], f.why);
+            const [line] = said[c.log.level];
+            assert.ok(line.startsWith('[internetdata] '), line);
+            assert.ok(line.includes(`a lookup raised ${c.log.names}`), line);
+            assert.ok(line.includes(failClosed ? 'refused' : 'let through'), line);
+            for (const text of [c.body.error, c.body.rc, PUBLIC_IP]) {
+                assert.ok(text === undefined || !line.includes(text), line);
+            }
+            mock.timers.tick(c.log.atMostPerSeconds * 1000 - 1);
+            await run();
+            assert.equal(said[c.log.level].length, 1);
+            mock.timers.tick(1);
+            await run();
+            await run();
+            assert.equal(said[c.log.level].length, 2, 'a second line once the minute is out');
+            mock.timers.tick(c.log.atMostPerSeconds * 1000);
+        }
+    });
+}
+
+test('the quota, a refused key and a passing failure each have a minute of their own', async () => {
+    const q = data.middleware.quotaSpent;
+    const answers = [
+        [q.status, q.headers, q.body],
+        [401, {}, { error: 'unknown API key' }],
+        [403, {}, { error: 'this API key may not look up addresses' }],
+        [503, {}, { rc: 'UNAVAILABLE' }],
+        [429, { 'retry-after': '2' }, { rc: 'RATE_LIMITED' }],
+    ];
+    let next = 0;
+    const errors = [];
+    const warnings = [];
+    const core = createCore({
+        client: clientAnswering(() => answers[next]), onError: (m) => errors.push(m), onWarn: (m) => warnings.push(m),
+    }, defaultIpSelector);
+    for (; next < answers.length; next++) {
+        await core.evaluate(req());
+    }
+    assert.equal(errors.length, 2, errors.join('; '));
+    assert.equal(warnings.length, 1, warnings.join('; '));
+});
+
+test('a lookup past the deadline is told as a warning', async () => {
+    const warnings = [];
+    const hung = new InternetData({ retries: 0, cache: false, fetch: () => new Promise(() => {}) });
+    const core = createCore({ client: hung, timeoutMs: 40, onWarn: (m) => warnings.push(m) }, defaultIpSelector);
+    await core.evaluate(req());
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /a lookup raised network, so this request was let through/);
+});
+
+test('a middleware with no API key says so once, when it is built', (t) => {
+    const { keys, warnings: expected, names } = data.middleware.noKey;
+    for (const apiKey of [...keys, undefined]) {
+        const warnings = [];
+        createCore({ apiKey: apiKey, onWarn: (m) => warnings.push(m) }, defaultIpSelector);
+        assert.equal(warnings.length, expected, JSON.stringify(apiKey));
+        assert.ok(warnings[0].includes(names), warnings[0]);
+    }
+    for (const options of [{ apiKey: 'test-key' }, { client: new InternetData() }]) {
+        const warnings = [];
+        createCore({ ...options, onWarn: (m) => warnings.push(m) }, defaultIpSelector);
+        assert.deepEqual(warnings, []);
+    }
+    const warned = t.mock.method(console, 'warn', () => {});
+    createCore({}, defaultIpSelector);
+    assert.equal(warned.mock.callCount(), 1);
 });
