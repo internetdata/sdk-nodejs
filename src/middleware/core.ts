@@ -3,6 +3,7 @@ import { LRUCache } from 'lru-cache';
 import { isBogon, isWritten, publicAddress, unzoned } from '../bogon.js';
 import { InternetData, type CacheOptions } from '../client.js';
 import { InternetDataError } from '../errors.js';
+import { checkRetries, checkTimeout } from '../transport.js';
 import type { Result } from '../types.js';
 
 import {
@@ -81,14 +82,17 @@ export interface MiddlewareOptions<Req> {
     /** Ignored when `client` is given. Pass `false` to disable caching. */
     cache?: CacheOptions | false;
     /**
-     * How long a lookup may hold the request, in milliseconds. Default 2500.
+     * How long a lookup may hold the request, in milliseconds, from 1 to
+     * 2147483647. Default 2500. Any other value is refused when the middleware
+     * is built.
      *
      * This sits on the request path, so it is a much tighter bound than the
      * client's own 30s default.
      */
     timeoutMs?: number;
     /**
-     * Retry attempts for a transient failure. Default 0, unlike the client's 2:
+     * Retry attempts for a transient failure, a whole number from 0, refused
+     * otherwise when the middleware is built. Default 0, unlike the client's 2:
      * on a request path, failing open quickly beats holding a visitor while we
      * try again.
      */
@@ -182,9 +186,11 @@ export function createCore<Req>(
         cache: options.cache,
     });
     const selector = options.ipSelector ?? defaultIpSelector;
+    // Checked here, where they are set: a value no lookup can run failed every
+    // request open as a bad_request, so a condition refused nobody.
     const lookupOptions = {
-        timeoutMs: options.timeoutMs ?? 2500,
-        retries: options.retries ?? 0,
+        timeoutMs: checkTimeout(options.timeoutMs ?? undefined) ?? 2500,
+        retries: checkRetries(options.retries) ?? 0,
     };
     const warnSink = options.onWarn ?? ((message: string) => console.warn(message));
     const errorSink = options.onError ?? ((message: string) => console.error(message));

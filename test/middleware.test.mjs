@@ -880,3 +880,22 @@ test('the cut comes before the crawler check, the record and the lookup', async 
     assert.equal(seen.length, 2);
     assert.equal(seen[1].length, 1024);
 });
+
+test('a timeout or retry count no lookup can run is refused at construction', async () => {
+    for (const [option, value] of [
+        ['timeoutMs', 0], ['timeoutMs', -1], ['timeoutMs', NaN], ['timeoutMs', Infinity], ['timeoutMs', 2 ** 31],
+        ['timeoutMs', '2500'], ['retries', -1], ['retries', 1.5], ['retries', NaN], ['retries', '2'],
+    ]) {
+        assert.throws(
+            () => createCore({ apiKey: 'test-key', blockCondition: { isVpn: true }, [option]: value }, () => PUBLIC_IP),
+            (err) => err instanceof InternetDataError && err.kind === 'bad_request',
+            `${option} ${String(value)}`,
+        );
+    }
+    // Unset as `??` reads it, and the bounds the client takes.
+    const client = clientServing({ ...PAID, is_vpn: true });
+    for (const options of [{ timeoutMs: null, retries: null }, { timeoutMs: 2 ** 31 - 1, retries: Infinity }, {}]) {
+        const core = createCore({ client: client, blockCondition: { isVpn: true }, ...options }, () => PUBLIC_IP);
+        assert.equal((await core.evaluate(req())).blocked, true, JSON.stringify(options));
+    }
+});
