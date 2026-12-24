@@ -899,3 +899,15 @@ test('a timeout or retry count no lookup can run is refused at construction', as
         assert.equal((await core.evaluate(req())).blocked, true, JSON.stringify(options));
     }
 });
+
+test('a skip or an ipSelector that is no function is refused at construction', async () => {
+    for (const [option, value] of [['skip', true], ['skip', '/health'], ['ipSelector', 'x-real-ip'], ['ipSelector', {}]]) {
+        assert.throws(
+            () => createCore({ apiKey: 'test-key', [option]: value }, defaultIpSelector),
+            new RegExp(`${option} must be a function`),
+            `${option} ${JSON.stringify(value)}`,
+        );
+    }
+    const core = createCore({ client: clientServing(FREE), skip: null, ipSelector: null }, defaultIpSelector);
+    assert.equal((await core.evaluate(req())).blocked, false);
+});

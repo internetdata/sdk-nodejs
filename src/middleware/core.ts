@@ -180,6 +180,13 @@ export function createCore<Req>(
         throw new Error('internetdata: allowBots needs the request\'s User-Agent; pass createCore a userAgent selector');
     }
 
+    // Each is called on every request, so one that is no function would raise on each one.
+    for (const [name, value] of [['skip', options.skip], ['ipSelector', options.ipSelector]] as const) {
+        if (value !== undefined && value !== null && typeof value !== 'function') {
+            throw new Error(`internetdata: ${name} must be a function, got ${typeof value}`);
+        }
+    }
+
     const client = options.client ?? new InternetData({
         apiKey: options.apiKey,
         baseUrl: options.baseUrl,
