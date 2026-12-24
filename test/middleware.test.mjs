@@ -383,6 +383,19 @@ test('the warning names a zoned address without its zone', async () => {
     assert.ok(!warnings[0].includes('forged') && !warnings[0].includes('\u001b'), warnings[0]);
 });
 
+// A rule assembled from optional settings can leave an entry with nothing in it, which matched everything.
+test('a list entry that names nothing matches nothing', () => {
+    const answer = { isVpn: false, isTor: false, web: [{ port: 8080 }] };
+    for (const empty of [{}, { port: null }, { port: false }]) {
+        assert.equal(matchesCondition({ web: [{ port: 443 }, empty] }, answer), false, JSON.stringify(empty));
+        assert.equal(matchesCondition({ web: [{ port: 8080 }, empty] }, answer), true, JSON.stringify(empty));
+    }
+    for (const empty of [{}, { isTor: false }, { isTor: null }]) {
+        assert.equal(matchesCondition([{ isVpn: true }, empty], answer), false, JSON.stringify(empty));
+        assert.equal(matchesCondition([{ isVpn: true }, empty], { ...answer, isVpn: true }), true);
+    }
+});
+
 test('text that only looks like an address is a failed lookup, not a private address', async () => {
     for (const ip of [':'.repeat(45), '10.\t0.0.1', '010.0.0.1', `10.0.0.${'0'.repeat(8192)}1`]) {
         const warnings = [];
