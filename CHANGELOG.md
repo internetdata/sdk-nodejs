@@ -2,6 +2,18 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.8.0 - 2026-12-24
+
+### Features
+
+- Middleware: say when a crawler's agent was withheld from the lookup ([`365c920`](https://github.com/internetdata/sdk-nodejs/commit/365c920a6633ec35df8fd9a3c6a77a45582f3284))
+
+### Fixes
+
+- Middleware: a list entry that names nothing no longer matches everything ([`8fbc08e`](https://github.com/internetdata/sdk-nodejs/commit/8fbc08e12ca4821bea7fae3f5557cf3f8d106c6f))
+- Read an octet with a leading zero as no address ([`2b5b047`](https://github.com/internetdata/sdk-nodejs/commit/2b5b047d4f6e72c855f00a266c1a919a50f2e753))
+- BlockCondition takes a list of objects for a list member ([`86aaeb0`](https://github.com/internetdata/sdk-nodejs/commit/86aaeb0352672aa8663b0ba82b3955db9c1b7558))
+
 ## 3.7.0 - 2026-12-24
 
 ### Features
