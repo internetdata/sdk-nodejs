@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.8.1 - 2026-12-25
+
+### Fixes
+
+- Middleware: refuse a list entry that names nothing ([`77e6f00`](https://github.com/internetdata/sdk-nodejs/commit/77e6f006eb8d3f3c4bd2506bc023031a57308179))
+- Middleware: recognize seven more crawlers ([`becabbb`](https://github.com/internetdata/sdk-nodejs/commit/becabbbf288ac1775c5592e1216107620475b835))
+
 ## 3.8.0 - 2026-12-24
 
 ### Features
