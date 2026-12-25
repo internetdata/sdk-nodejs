@@ -383,8 +383,24 @@ test('the warning names a zoned address without its zone', async () => {
     assert.ok(!warnings[0].includes('forged') && !warnings[0].includes('\u001b'), warnings[0]);
 });
 
-// A rule assembled from optional settings can leave an entry with nothing in it, which matched everything.
-test('a list entry that names nothing matches nothing', () => {
+// A rule assembled from optional settings can leave an entry with nothing in it, which was silently dropped.
+test('a list entry that names nothing is refused when the middleware is built, by its position', () => {
+    const build = (blockCondition) => createCore({ blockCondition: blockCondition, onWarn: () => {} }, () => '1.1.1.1');
+    const empties = [{}, { isTor: false }, { isTor: null }, { location: { country: null } }, false, null, undefined];
+    for (const empty of empties) {
+        const label = String(JSON.stringify(empty));
+        assert.throws(() => build([{ isVpn: true }, empty]), /blockCondition\[1\] constrains nothing/, label);
+        assert.throws(() => build([empty, { isVpn: true }]), /blockCondition\[0\] constrains nothing/, label);
+    }
+    // Neither has an entry to name.
+    for (const condition of [[], {}, null]) {
+        assert.throws(() => build(condition), /blockCondition constrains nothing/, JSON.stringify(condition));
+    }
+    // A list on a member is any-of, where an unset choice is only ignored.
+    build({ web: [{ port: 443 }, { port: null }] });
+});
+
+test('matchesCondition alone drops a list entry that names nothing', () => {
     const answer = { isVpn: false, isTor: false, web: [{ port: 8080 }] };
     for (const empty of [{}, { port: null }, { port: false }]) {
         assert.equal(matchesCondition({ web: [{ port: 443 }, empty] }, answer), false, JSON.stringify(empty));
