@@ -289,17 +289,15 @@ export class InternetData {
         checkTimeout(options.timeoutMs);
         checkRetries(options.retries);
         const agent = checkUserAgent(options.userAgent);
-        if (typeof ip === 'string') {
-            checkWellFormed('ip', ip);
-        }
         // The API answers an AS or a domain at this path too, in a shape this
         // call cannot read, so one sent here failed as three retried server errors.
+        // The message holds none of the text, which a visitor may have written.
         if (typeof ip !== 'string' || !isAddress(unmapped(ip))) {
-            // Not `String` of an object, which throws for one with no prototype.
-            const shown = typeof ip === 'object' && ip !== null ? 'object' : String(ip);
-            throw new InternetDataError('bad_request', `'${shown}' is not an IP address: `
-                + 'look up an AS with lookupAsn, and a domain with lookupDomain');
+            throw new InternetDataError('bad_request',
+                'not an IP address: look up an AS with lookupAsn, and a domain with lookupDomain');
         }
+        // A zone is free text, the one part of an address that can hold a lone surrogate.
+        checkWellFormed('ip', ip);
         const carried = unmapped(ip);
         if (isBogon(carried)) {
             return bogonResult(carried);

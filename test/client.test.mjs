@@ -592,7 +592,7 @@ test('a zoned public address is sent as passed, and a zoned IPv4 is no address',
     const zoned = '2606:4700:4700::1111%eth0';
     await assert.rejects(c.client.lookup(zoned), { kind: 'bad_request', message: 'not a valid IP address' });
     assert.equal(decodeURIComponent(c.calls[0].url.pathname), `/${zoned}`);
-    await assert.rejects(c.client.lookup('10.0.0.1%eth0'), { kind: 'bad_request', message: /is not an IP address/ });
+    await assert.rejects(c.client.lookup('10.0.0.1%eth0'), { kind: 'bad_request', message: /^not an IP address: / });
     assert.equal(c.calls.length, 1);
 });
 
@@ -602,7 +602,7 @@ test('an octet with a leading zero is no address', async () => {
     const c = clientFor({ status: 400, body: { error: 'not a valid IP address' } });
     for (const ip of ['010.0.0.1', '10.0.0.01', '127.0.0.001', '8.8.8.08', '00.0.0.0', '::ffff:010.0.0.1']) {
         assert.equal(isBogon(ip), false, ip);
-        await assert.rejects(c.client.lookup(ip), { kind: 'bad_request', message: /is not an IP address/ }, ip);
+        await assert.rejects(c.client.lookup(ip), { kind: 'bad_request', message: /^not an IP address: / }, ip);
     }
     assert.deepEqual(c.calls, []);
     for (const ip of ['10.0.0.1', '0.0.0.0', '10.100.200.205', '::ffff:10.0.0.1']) {
@@ -618,7 +618,7 @@ test('an address, AS number or domain of the wrong type is refused before any re
     for (const ip of [null, undefined, 5, {}, ['8.8.8.8'], Object.create(null)]) {
         assert.equal(c.client.isBogon(ip), false);
         assert.equal(isBogon(ip), false);
-        await assert.rejects(c.client.lookup(ip), { kind: 'bad_request', message: /is not an IP address/ });
+        await assert.rejects(c.client.lookup(ip), { kind: 'bad_request', message: /^not an IP address: / });
     }
     const refused = { kind: 'bad_request', message: 'ips must be an array of address strings' };
     for (const ips of ['8.8.8.8', null, undefined, 5, {}, ['8.8.8.8', 5], [null]]) {
@@ -644,7 +644,9 @@ test('an address, AS number or domain holding a lone surrogate is refused before
     for (const lone of [0xd800, 0xdfff]) {
         const bad = String.fromCharCode(lone);
         for (const ip of [`2606:4700:4700::1111%${bad}`, `fe80::1%${bad}`, `8.8.8.8${bad}`]) {
-            await withoutBackoff(() => assert.rejects(c.client.lookup(ip), refused('ip')));
+            // Only a zone can hold one in an address, and anything else is no address first.
+            const alone = ip.includes('%') ? refused('ip') : { kind: 'bad_request', message: /^not an IP address: / };
+            await withoutBackoff(() => assert.rejects(c.client.lookup(ip), alone));
             // In a batch it is that entry's error alone: the others are answered.
             const out = await c.client.lookupBatch(['10.0.0.1', ip]);
             assert.deepEqual([...out.keys()], ['10.0.0.1', ip]);
