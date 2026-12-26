@@ -2,6 +2,22 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.9.0 - 2026-12-26
+
+### Features
+
+- Add a place's region and how exact its point is ([`8a487d5`](https://github.com/internetdata/sdk-nodejs/commit/8a487d5c61579c7de21ef18d5a5cd2a680b83172))
+
+### Fixes
+
+- Refuse a null wherever the API spec allows none ([`2846da0`](https://github.com/internetdata/sdk-nodejs/commit/2846da000adebd675420c31e3161550f989ba715))
+- lookup: keep the text it refuses out of the error message ([`1532a2c`](https://github.com/internetdata/sdk-nodejs/commit/1532a2c11e15d7f9db058a90b07e7a0c3e80a3fe))
+- Refuse a base URL with a login where it cannot be sent ([`74d91e8`](https://github.com/internetdata/sdk-nodejs/commit/74d91e85e7f8f154a6d409b0e5e85a662ebb46e7))
+- Refuse a base URL whose password holds /, ? or # too ([`b9f6455`](https://github.com/internetdata/sdk-nodejs/commit/b9f6455cb6faf7ff00d92c5efbe473e6bccdbc15))
+- Keep the signed download link out of a download's errors ([`c5ee7c8`](https://github.com/internetdata/sdk-nodejs/commit/c5ee7c839625877c565a21bca80a0f9db65ee76a))
+- Middleware: say at error level when a base URL answers 404 ([`d225754`](https://github.com/internetdata/sdk-nodejs/commit/d225754ad200e70f7e93c13dda1c77c4affb6ac7))
+- Middleware: recognize eight more crawlers ([`8535f7a`](https://github.com/internetdata/sdk-nodejs/commit/8535f7a4bdff1a33a3a3b1e3fd78ad53846157e3))
+
 ## 3.8.1 - 2026-12-25
 
 ### Fixes
