@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { mock, test } from 'node:test';
 
 import { InternetData, InternetDataError } from '../dist/index.js';
@@ -807,6 +808,37 @@ for (const c of data.middleware.failedLookups.cases) {
         }
     });
 }
+
+// The API answers no address with a 404, so one is a base URL that names no lookup API: said on the refused
+// key's clock, without the URL or the answer's words. Any other bad_request stays silent.
+test('a 404 says to check the base URL, naming neither it nor the answer, and no other 4xx says anything', async (t) => {
+    const status = { code: 404 };
+    const server = createServer((request, res) => {
+        res.writeHead(status.code, { 'content-type': 'application/json' }).end('{"error":"nothing-of-this"}');
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    t.after(() => {
+        server.close();
+        server.closeAllConnections();
+    });
+    const baseUrl = `http://127.0.0.1:${server.address().port}/wrong-prefix`;
+    const errors = [];
+    const warnings = [];
+    const options = { apiKey: 'k', baseUrl: baseUrl, onError: (m) => errors.push(m), onWarn: (m) => warnings.push(m) };
+    const core = createCore(options, defaultIpSelector);
+    for (const code of [400, 405, 422]) {
+        status.code = code;
+        assert.equal((await core.evaluate(req())).error.kind, 'bad_request');
+    }
+    assert.deepEqual([errors, warnings], [[], []]);
+    status.code = 404;
+    await core.evaluate(req());
+    await core.evaluate(req());
+    assert.deepEqual([errors.length, warnings.length], [1, 0], errors.join('; '));
+    assert.match(errors[0], /a lookup raised bad_request with status 404/);
+    assert.match(errors[0], /base URL/);
+    assert.ok(!/127\.0\.0\.1|wrong-prefix|nothing-of-this/.test(errors[0]) && !errors[0].includes(PUBLIC_IP), errors[0]);
+});
 
 test('the quota, a refused key and a passing failure each have a minute of their own', async () => {
     const q = data.middleware.quotaSpent;
