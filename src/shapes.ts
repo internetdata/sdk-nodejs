@@ -8,13 +8,6 @@ import { hasMembers } from './transport.js';
 export const LOOKUP_MEMBERS = [
     'ip', 'is_bogon', 'is_tor', 'is_relay', 'is_anycast', 'tor', 'relay', 'location', 'asn', 'hostname',
 ] as const;
-// A paid plan's, per the spec, so an answer may lack one; a present one is
-// still what it was when the spec required it, never null: a flag a boolean, `company` and `abuse` an
-// object holding their own required members. Likewise `asn.type`.
-export const LOOKUP_NOT_NULL = [
-    'is_bot', 'is_carrier', 'is_satellite', 'is_ssh', 'is_smtp', 'is_web', 'is_dns_resolver', 'is_bittorrent',
-    'company', 'abuse',
-] as const;
 export const WEB_DETAIL_MEMBERS = [
     'port', 'tls_ok', 'session_ok', 'status_code', 'server', 'location', 'title', 'cert_subject_cn',
     'cert_subject_o', 'cert_issuer_dn', 'cert_browser_trusted', 'tls_version', 'first_seen', 'last_seen',
@@ -24,7 +17,6 @@ export const LOCATION_MEMBERS = [
     'currency_symbol', 'flag_emoji', 'flag_unicode',
 ] as const;
 export const ASN_MEMBERS = ['asn', 'name', 'domain', 'prefix', 'country', 'rpki_status'] as const;
-export const ASN_NOT_NULL = ['type'] as const;
 export const USER_AGENT_VERDICT_MEMBERS = ['agent', 'kind', 'verdict'] as const;
 export const COMPANY_MEMBERS = ['name', 'domain'] as const;
 export const ABUSE_CONTACT_MEMBERS = ['email'] as const;
@@ -78,9 +70,9 @@ export const DOWNLOAD_MEMBERS = ['dataset_id', 'format', 'outcome', 'sample', 'o
 
 // Every member's type, the nullable and optional ones included. Through 2.5.4
 // only presence was checked, so a version served as "3" came back as that
-// string where a number is promised (read 2026-10-16). A member the spec
-// requires and never sends as null may not be null; any other may be null or
-// absent, and is otherwise of its type.
+// string where a number is promised (read 2026-10-16). Only a member the spec
+// makes nullable, listed in a `*_NULLABLE` below, may be null: through 3.8.1
+// any member the spec did not require could be, though no type says so.
 //
 // A `date` or `date-time` member is RFC 3339's, on a day that exists. Through
 // 2.7.4 one was checked as a string alone, so `x`, `tomorrow`, 30 February, 24:00,
@@ -121,8 +113,8 @@ export const BOT_DETAIL_TYPES: Record<string, Kind> = {
     provider: 'string', provider_name: 'string', agents: 'array', categories: 'array', verified: 'boolean',
     identity: 'string', verified_by: 'string', confidence: 'string', first_seen: 'date', last_seen: 'date',
 };
-// `latitude` and `longitude` are a number or null: `typed` lets a null through on a member it does not require,
-// so a place with no known point reads as served, a number as a double, and a string is refused.
+// A place that moves has no point: its `latitude` and `longitude` are null.
+export const PLACE_DETAIL_NULLABLE = ['latitude', 'longitude'] as const;
 export const PLACE_DETAIL_TYPES: Record<string, Kind> = {
     category: 'string', name: 'string', brand: 'string', latitude: 'number', longitude: 'number', city: 'string',
     country: 'string', iata: 'string', confidence: 'string', region: 'string', coord_precision: 'string',
@@ -242,15 +234,18 @@ export const BATCH_ERROR_TYPES: Record<string, Kind> = { status: 'integer', erro
 export const ENTITLEMENT_TYPES: Record<string, Kind> = {
     org_id: 'string', apikey: 'object', plan: 'object', usage: 'object',
 };
+export const ENTITLEMENT_APIKEY_NULLABLE = ['expires'] as const;
 export const ENTITLEMENT_APIKEY_TYPES: Record<string, Kind> = {
     id: 'string', expires: 'date-time', allowed_cidrs: 'array',
 };
 export const ENTITLEMENT_PLAN_TYPES: Record<string, Kind> = { key: 'string', name: 'string', tier: 'string' };
+export const ENTITLEMENT_USAGE_NULLABLE = ['hard_limit'] as const;
 export const ENTITLEMENT_USAGE_TYPES: Record<string, Kind> = {
     requests: 'integer', quota: 'integer', hard_limit: 'integer', window_start: 'date-time',
     window_end: 'date-time',
 };
 
+export const DATABASE_NULLABLE = ['license_type', 'starts', 'expires', 'renews_at', 'notice_due_at'] as const;
 export const DATABASE_TYPES: Record<string, Kind> = {
     base: 'string', name: 'string', summary: 'string', standing: 'string', open: 'boolean',
     license_type: 'string', starts: 'date-time', expires: 'date-time', renews_at: 'date-time', notice_due_at: 'date-time',
@@ -264,6 +259,7 @@ export const DATABASE_METADATA_TYPES: Record<string, Kind> = {
     sample: 'object', size: 'object', sample_size: 'object', sample_entries: 'integer',
 };
 export const COLUMN_TYPES: Record<string, Kind> = { name: 'string', type: 'string', description: 'string' };
+export const DOWNLOAD_NULLABLE = ['bytes', 'http_status', 'apikey_id', 'client_ip', 'user_agent'] as const;
 export const DOWNLOAD_TYPES: Record<string, Kind> = {
     dataset_id: 'string', format: 'string', outcome: 'string', sample: 'boolean', open: 'boolean',
     bytes: 'integer', http_status: 'integer', apikey_id: 'string', client_ip: 'string', user_agent: 'string',
@@ -315,12 +311,12 @@ function isDay(year: string, month: string, day: string): boolean {
 }
 
 function typed(
-    value: unknown, required: readonly string[], types: Record<string, Kind>, notNull: readonly string[] = [],
+    value: unknown, required: readonly string[], types: Record<string, Kind>, nullable: readonly string[] = [],
 ): value is Record<string, unknown> {
     return hasMembers(value, required) && Object.entries(types).every(([member, kind]) => {
         const v = value[member];
         if (v === null) {
-            return !required.includes(member) && !notNull.includes(member);
+            return nullable.includes(member);
         }
         return v === undefined ? !required.includes(member) : isKind(v, kind);
     });
@@ -338,40 +334,43 @@ function values(value: unknown, valid: (entry: unknown) => boolean): boolean {
     return isObject(value) && Object.values(value).every(valid);
 }
 
-/** An optional member: absent or null, or valid. */
+/** An optional member: absent, or valid. The spec makes no detail, list or map nullable. */
 function optional(value: unknown, valid: (value: unknown) => boolean): boolean {
-    return value === undefined || value === null || valid(value);
+    return value === undefined || valid(value);
 }
 
 function lists(value: unknown, member: string, valid: (entry: unknown) => boolean): boolean {
     return optional((value as Record<string, unknown>)[member], (list) => every(list, valid));
 }
 
-const DETAILS: [string, Record<string, Kind>][] = [
+const DETAILS: [string, Record<string, Kind>, (readonly string[])?][] = [
     ['vpn', CLASS_DETAIL_TYPES], ['tor', CLASS_DETAIL_TYPES], ['relay', CLASS_DETAIL_TYPES],
     ['resproxy', PROXY_DETAIL_TYPES], ['dcproxy', PROXY_DETAIL_TYPES], ['mobproxy', PROXY_DETAIL_TYPES],
     ['ispproxy', ISPPROXY_DETAIL_TYPES],
     ['pubproxy', PUBPROXY_DETAIL_TYPES], ['hosting', CLASS_DETAIL_TYPES], ['cdn', CLASS_DETAIL_TYPES],
     ['carrier', CARRIER_DETAIL_TYPES], ['satellite', SATELLITE_DETAIL_TYPES], ['ssh', SSH_DETAIL_TYPES],
     ['smtp', SMTP_DETAIL_TYPES], ['dns_resolver', DNS_RESOLVER_DETAIL_TYPES],
-    ['bittorrent', BITTORRENT_DETAIL_TYPES], ['bot', BOT_DETAIL_TYPES], ['place', PLACE_DETAIL_TYPES],
+    ['bittorrent', BITTORRENT_DETAIL_TYPES], ['bot', BOT_DETAIL_TYPES],
+    ['place', PLACE_DETAIL_TYPES, PLACE_DETAIL_NULLABLE],
 ];
 
 // Required where the lookup itself requires them, and optional otherwise.
-const SHARED: [string, readonly string[], Record<string, Kind>, readonly string[]][] = [
-    ['location', LOCATION_MEMBERS, LOCATION_TYPES, []],
-    ['asn', ASN_MEMBERS, ASN_TYPES, ASN_NOT_NULL],
-    ['company', COMPANY_MEMBERS, COMPANY_TYPES, []],
-    ['abuse', ABUSE_CONTACT_MEMBERS, ABUSE_CONTACT_TYPES, []],
-    ['whois', WHOIS_MEMBERS, WHOIS_TYPES, []],
-    ['rwhois', RWHOIS_MEMBERS, RWHOIS_TYPES, []],
-    ['reverse_ip', REVERSE_IP_MEMBERS, REVERSE_IP_TYPES, []],
-    ['hosted_domains', HOSTED_DOMAINS_MEMBERS, HOSTED_DOMAINS_TYPES, []],
+const SHARED: [string, readonly string[], Record<string, Kind>][] = [
+    ['location', LOCATION_MEMBERS, LOCATION_TYPES],
+    ['asn', ASN_MEMBERS, ASN_TYPES],
+    ['company', COMPANY_MEMBERS, COMPANY_TYPES],
+    ['abuse', ABUSE_CONTACT_MEMBERS, ABUSE_CONTACT_TYPES],
+    ['whois', WHOIS_MEMBERS, WHOIS_TYPES],
+    ['rwhois', RWHOIS_MEMBERS, RWHOIS_TYPES],
+    ['reverse_ip', REVERSE_IP_MEMBERS, REVERSE_IP_TYPES],
+    ['hosted_domains', HOSTED_DOMAINS_MEMBERS, HOSTED_DOMAINS_TYPES],
 ];
 
 export function isLookup(data: unknown): boolean {
-    return typed(data, LOOKUP_MEMBERS, LOOKUP_TYPES, LOOKUP_NOT_NULL)
-        && DETAILS.every(([member, types]) => optional(data[member], (detail) => typed(detail, [], types)))
+    return typed(data, LOOKUP_MEMBERS, LOOKUP_TYPES)
+        && DETAILS.every(([member, types, nullable]) => optional(
+            data[member], (detail) => typed(detail, [], types, nullable),
+        ))
         && optional(data['pubproxy'], (pubproxy) => lists(pubproxy, 'protocols', isString))
         && optional(data['bittorrent'], (bittorrent) => lists(bittorrent, 'clients', isString))
         && optional(data['bot'], (bot) => lists(bot, 'agents', isString) && lists(bot, 'categories', isString))
@@ -379,9 +378,7 @@ export function isLookup(data: unknown): boolean {
         && optional(data['web'], (web) => every(web, (row) => typed(row, WEB_DETAIL_MEMBERS, WEB_DETAIL_TYPES)))
         && optional(data['reverse_ip'], (reverse) => lists(reverse, 'domains', isString))
         && optional(data['hosted_domains'], (hosted) => lists(hosted, 'domains', isString))
-        && SHARED.every(([member, required, types, notNull]) => optional(
-            data[member], (o) => typed(o, required, types, notNull),
-        ));
+        && SHARED.every(([member, required, types]) => optional(data[member], (o) => typed(o, required, types)));
 }
 
 export function isAsnLookup(data: unknown): boolean {
@@ -412,7 +409,7 @@ export function isDomainLookup(data: unknown): boolean {
         && optional(data['disposable'], (d) => typed(d, [], DISPOSABLE_DETAIL_TYPES)
             && lists(d, 'providers', isString))
         && optional(data['hosting'], (hosting) => every(hosting, (h) => typed(h, DOMAIN_HOST_MEMBERS, DOMAIN_HOST_TYPES)
-            && typed(h['asn'], ASN_MEMBERS, ASN_TYPES, ASN_NOT_NULL)))
+            && typed(h['asn'], ASN_MEMBERS, ASN_TYPES)))
         && optional(data['reverse_ip'], (r) => typed(r, DOMAIN_REVERSE_IP_MEMBERS, DOMAIN_REVERSE_IP_TYPES)
             && every(r['domains'], isString))
         && optional(data['cohosted_domains'], (c) => typed(c, COHOSTED_DOMAINS_MEMBERS, COHOSTED_DOMAINS_TYPES)
@@ -442,20 +439,20 @@ export function isBatchError(entry: unknown): boolean {
 
 export function isEntitlement(data: unknown): boolean {
     return typed(data, ENTITLEMENT_MEMBERS, ENTITLEMENT_TYPES)
-        && typed(data['apikey'], ENTITLEMENT_APIKEY_MEMBERS, ENTITLEMENT_APIKEY_TYPES)
+        && typed(data['apikey'], ENTITLEMENT_APIKEY_MEMBERS, ENTITLEMENT_APIKEY_TYPES, ENTITLEMENT_APIKEY_NULLABLE)
         && every((data['apikey'] as Record<string, unknown>)['allowed_cidrs'], isString)
         && typed(data['plan'], ENTITLEMENT_PLAN_MEMBERS, ENTITLEMENT_PLAN_TYPES)
-        && typed(data['usage'], ENTITLEMENT_USAGE_MEMBERS, ENTITLEMENT_USAGE_TYPES);
+        && typed(data['usage'], ENTITLEMENT_USAGE_MEMBERS, ENTITLEMENT_USAGE_TYPES, ENTITLEMENT_USAGE_NULLABLE);
 }
 
 function isVersion(version: unknown): boolean {
     return typed(version, DATABASE_VERSION_MEMBERS, DATABASE_VERSION_TYPES)
         && every(version['formats'], isString)
-        && (version['sample_formats'] == null || every(version['sample_formats'], isString));
+        && lists(version, 'sample_formats', isString);
 }
 
 function isDatabase(entry: unknown): boolean {
-    return typed(entry, DATABASE_MEMBERS, DATABASE_TYPES) && every(entry['versions'], isVersion);
+    return typed(entry, DATABASE_MEMBERS, DATABASE_TYPES, DATABASE_NULLABLE) && every(entry['versions'], isVersion);
 }
 
 export function isDatabaseList(data: unknown): boolean {
@@ -466,8 +463,8 @@ export function isDatabaseMetadata(data: unknown): boolean {
     return typed(data, DATABASE_METADATA_MEMBERS, DATABASE_METADATA_TYPES)
         && values(data['schema'], (columns) => every(columns, (c) => typed(c, ['name', 'type'], COLUMN_TYPES)))
         && values(data['size'], Number.isInteger)
-        && (data['sample'] == null || values(data['sample'], (rows) => every(rows, isObject)))
-        && (data['sample_size'] == null || values(data['sample_size'], Number.isInteger));
+        && optional(data['sample'], (sample) => values(sample, (rows) => every(rows, isObject)))
+        && optional(data['sample_size'], (size) => values(size, Number.isInteger));
 }
 
 export function isChecksumsResponse(data: unknown): boolean {
@@ -476,5 +473,7 @@ export function isChecksumsResponse(data: unknown): boolean {
 }
 
 export function isDownloadList(data: unknown): boolean {
-    return hasMembers(data, ['downloads']) && every(data['downloads'], (entry) => typed(entry, DOWNLOAD_MEMBERS, DOWNLOAD_TYPES));
+    return hasMembers(data, ['downloads']) && every(data['downloads'], (entry) => typed(
+        entry, DOWNLOAD_MEMBERS, DOWNLOAD_TYPES, DOWNLOAD_NULLABLE,
+    ));
 }

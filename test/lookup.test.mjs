@@ -1355,11 +1355,25 @@ test('each checked lookup member list is every required member of its generated 
     for (const [name, list] of Object.entries(lists)) {
         assert.deepEqual([...list].sort(), required(name), name);
     }
-    // A paid plan's member is optional in the generated type, and never null where an answer carries it.
-    for (const [name, list] of [['LookupResponse', shapes.LOOKUP_NOT_NULL], ['Asn', shapes.ASN_NOT_NULL]]) {
-        for (const member of list) {
-            assert.match(block(name), new RegExp(`^ {4}${member}\\?: `, 'm'), `${name}.${member}`);
-        }
+    // Every other member is refused as a null, so each list is exactly what the spec makes nullable.
+    const nullable = {
+        LookupResponse: [], ClassDetail: [], ProxyDetail: [], IspproxyDetail: [], PubproxyDetail: [],
+        CarrierDetail: [], SatelliteDetail: [], SshDetail: [], SmtpDetail: [], WebDetail: [],
+        DnsResolverDetail: [], BitTorrentDetail: [], BotDetail: [], PlaceDetail: shapes.PLACE_DETAIL_NULLABLE,
+        UserAgentVerdict: [], Location: [], Asn: [], Company: [], AbuseContact: [], Whois: [], Rwhois: [],
+        HostedDomains: [], ReverseIp: [], ReverseAsn: [], AsnLookupResponse: [], AsnPrefix: [],
+        DomainLookupResponse: [], DomainDns: [], DnsAddressRecord: [], DnsMxRecord: [], DnsNsRecord: [],
+        DnsCnameRecord: [], DomainIpRanges: [], DomainIpRangesDomain: [], DomainIpRange: [], DisposableDetail: [],
+        DomainHost: [], CohostedDomains: [], DomainReverseIp: [], DomainReverseNs: [], DomainReverseMx: [],
+        DomainCompany: [], DomainWeb: [], DomainWebLinks: [], DomainRedirects: [], DomainBacklinks: [],
+        BatchLookupError: [], Entitlement: [], EntitlementApikey: shapes.ENTITLEMENT_APIKEY_NULLABLE,
+        EntitlementPlan: [], EntitlementUsage: shapes.ENTITLEMENT_USAGE_NULLABLE, Database: shapes.DATABASE_NULLABLE,
+        DatabaseVersion: [], DatabaseMetadata: [], DatabaseMetadataColumn: [], DbChecksums: [],
+        Download: shapes.DOWNLOAD_NULLABLE,
+    };
+    for (const [name, list] of Object.entries(nullable)) {
+        const declared = [...block(name).matchAll(/^ {4}([a-z][a-z0-9_]*)\??: .*\| null;$/gm)].map((m) => m[1]);
+        assert.deepEqual([...list].sort(), declared.sort(), name);
     }
     // A detail object requires nothing, which is what lets `{}` stand under a false flag.
     for (const name of ['ClassDetail', 'ProxyDetail', 'IspproxyDetail', 'PubproxyDetail', 'CarrierDetail',

@@ -281,6 +281,87 @@ test('a readable answer still comes back', async () => {
     assert.equal(c.calls.length, 1);
 });
 
+// The spec lets a handful of members be null. A null anywhere else, at any depth, a list's entry and a map's
+// value included, is unreadable: through 3.8.1 most optional members came back null, where their types have none.
+test('a null where the spec allows none is a retried server_error, in every answer', async () => {
+    const corpus = JSON.parse(readFileSync(new URL('../testdata/testdata.json', import.meta.url), 'utf8'));
+    const served = (name) => corpus.lookup.find((c) => c.name === name).body;
+    const lookup = (c) => c.lookup(served('paid-every-detail').ip);
+    const asn = (c) => c.lookupAsn(9009);
+    const domain = (c) => c.lookupDomain('example.com');
+    const version = {
+        id: 'bogon_asn_v1', version: 1, summary: 's', formats: ['csvgz'], sample_formats: ['csvgz'],
+    };
+    const database = {
+        base: 'bogon_asn', name: 'n', summary: 's', standing: 'licensed', open: false, license_type: 'standard',
+        starts: '2026-09-04T10:00:00Z', expires: '2027-09-04T10:00:00Z', renews_at: '2027-09-04T10:00:00Z',
+        notice_due_at: '2027-08-04T10:00:00Z', versions: [version],
+    };
+    const metadata = {
+        id: 'bogon_asn_v1', update_freq: 'daily', updated: '2026-09-04', entries: 1,
+        schema: { csvgz: [{ name: 'ip', type: 'string', description: 'd' }] }, sample: { csvgz: [{ ip: 'x' }] },
+        size: { csvgz: 760 }, sample_size: { csvgz: 76 }, sample_entries: 1,
+    };
+    const checksums = {
+        id: 'bogon_asn_v1', format: 'csvgz', checksums: { md5: 'a', sha1: 'b', sha256: 'c', sha512: 'd' },
+    };
+    const download = {
+        dataset_id: 'bogon_asn_v1', format: 'csvgz', outcome: 'ok', sample: false, open: false, bytes: 760,
+        http_status: 302, apikey_id: 'a', client_ip: '192.0.2.1', user_agent: 'u', created: '2026-09-04T10:00:00Z',
+    };
+    const entitlement = {
+        org_id: 'o', apikey: { id: 'a', expires: '2027-09-04T10:00:00Z', allowed_cidrs: ['192.0.2.0/24'] },
+        plan: { key: 'max', name: 'Max', tier: 'max' },
+        usage: { requests: 1, quota: 2, hard_limit: 3, window_start: '2026-10-01T00:00:00Z', window_end: '2026-11-01T00:00:00Z' },
+    };
+    const nullable = [
+        'lookup.place.latitude', 'lookup.place.longitude',
+        ...['license_type', 'starts', 'expires', 'renews_at', 'notice_due_at'].map((m) => `list.databases[].${m}`),
+        'metadata.sample.csvgz[].ip',
+        ...['bytes', 'http_status', 'apikey_id', 'client_ip', 'user_agent'].map((m) => `downloads.downloads[].${m}`),
+        'entitlement.apikey.expires', 'entitlement.usage.hard_limit',
+    ];
+    const answers = [
+        ...['paid-every-detail', 'paid-services', 'paid-bot'].map((name) => ['lookup', lookup, served(name)]),
+        ['asn', asn, served('asn-paid-answer')],
+        ['domain', domain, served('domain-paid-answer')],
+        ['domain', domain, served('domain-paid-unregistered-disposable')],
+        ['list', (c) => c.database.list(), { databases: [database] }],
+        ['metadata', (c) => c.database.metadata('bogon_asn_v1'), metadata],
+        ['checksums', (c) => c.database.checksums('bogon_asn_v1', 'csvgz'), checksums],
+        ['downloads', (c) => c.database.downloads(), { downloads: [download] }],
+        ['entitlement', (c) => c.myEntitlement(), entitlement],
+    ];
+    // Every member and list entry below the answer itself, by the keys that lead to it.
+    const paths = (value, at = []) => (typeof value !== 'object' || value === null ? [] : Object.keys(value)
+        .flatMap((key) => [[...at, key], ...paths(value[key], [...at, key])]));
+    const spelled = (name, path) => path.reduce((out, key) => (/^\d+$/.test(key) ? `${out}[]` : `${out}.${key}`), name);
+    const wrong = new Set();
+    let walked = 0;
+    for (const [name, call, answer] of answers) {
+        const whole = rawClient(body(JSON.stringify(answer)), 0);
+        await call(whole.client);
+        for (const path of paths(answer)) {
+            const holed = structuredClone(answer);
+            const parent = path.slice(0, -1).reduce((o, key) => o[key], holed);
+            if (parent[path.at(-1)] === null) {
+                continue;
+            }
+            parent[path.at(-1)] = null;
+            walked++;
+            const c = rawClient(body(JSON.stringify(holed)), 0);
+            const got = await call(c.client).then(() => 'answered', (e) => `${e.kind} ${e.status}`);
+            const at = spelled(name, path);
+            const want = nullable.includes(at) ? 'answered' : 'server_error 200';
+            if (got !== want) {
+                wrong.add(`${at}: ${got}`);
+            }
+        }
+    }
+    assert.ok(walked > 500, `${walked} nulls walked`);
+    assert.deepEqual([...wrong], []);
+});
+
 // The lists are hand-written, so a member the spec makes required, and never null,
 // must not be able to go unchecked: read the generated types and compare.
 test('each checked member list is every required member of its generated type', () => {
