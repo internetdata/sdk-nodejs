@@ -949,19 +949,29 @@ export class DatabaseApi {
             );
         }
         const url = await this.downloadUrl(id, format, { build: options.build });
-        return withRetry(this.retries, async () => {
-            const res = await this.fetchImpl(url);
-            if (!res.ok) {
-                // Left unread: the status is what separates a lapsed link from
-                // a refused one, and the body is not bounded by anything.
-                void res.body?.cancel();
-                throw errorFromResponse(
-                    res.status, res.headers,
-                    `object storage refused the download link with status ${res.status}`,
-                );
+        try {
+            return await withRetry(this.retries, async () => {
+                const res = await this.fetchImpl(url);
+                if (!res.ok) {
+                    // Left unread: the status is what separates a lapsed link from
+                    // a refused one, and the body is not bounded by anything.
+                    void res.body?.cancel();
+                    throw errorFromResponse(
+                        res.status, res.headers,
+                        `object storage refused the download link with status ${res.status}`,
+                    );
+                }
+                return res;
+            });
+        } catch (err) {
+            const failure = asError(err);
+            if (failure.status !== undefined) {
+                throw failure;
             }
-            return res;
-        });
+            // fetch quotes a link it cannot use in its own message, and the link
+            // authorizes itself, so none of that text is passed on.
+            throw new InternetDataError('network', 'object storage could not be reached');
+        }
     }
 }
 

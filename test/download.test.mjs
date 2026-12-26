@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
+import { inspect } from 'node:util';
 import { after, test } from 'node:test';
 
 import { InternetData, InternetDataError } from '../dist/index.js';
@@ -385,6 +386,46 @@ test('a storage Retry-After past what setTimeout holds waits the backoff, with n
     assert.equal(blobRequests(o), 2, 'object storage should see the 429 and its retry');
     assert.deepEqual(Buffer.from(bytes), SMALL);
     assert.deepEqual(warnings, []);
+});
+
+// The link authorizes itself, and fetch quotes one it cannot use in its own message: through 3.8.1 that
+// message was the error's.
+test('no error from a download holds the signed link', async (t) => {
+    const signature = 'X-Amz-Signature=5f1d';
+    const dying = createServer((req, res) => {
+        res.writeHead(200, { 'content-length': '1000' });
+        res.write('abc', () => res.socket.destroy());
+    });
+    await new Promise((r) => dying.listen(0, '127.0.0.1', r));
+    t.after(() => {
+        dying.close();
+        dying.closeAllConnections();
+    });
+    const links = [
+        `/obj?${signature}`, `http://127.0.0.1:99999/obj?${signature}`, `http://[bad/obj?${signature}`,
+        `http://user:pass@127.0.0.1/obj?${signature}`, `http://127.0.0.1:1/obj?${signature}`,
+        `http://127.0.0.1:${dying.address().port}/obj?${signature}`,
+    ];
+    for (const link of links) {
+        // The API's answer is stubbed; the link is fetched for real.
+        const client = new InternetData({
+            retries: 0,
+            fetch: async (input, init) => typeof input === 'string'
+                ? globalThis.fetch(input, init)
+                : new Response(null, { status: 302, headers: { location: link } }),
+        });
+        for (const method of ['download', 'downloadBytes']) {
+            const rest = method === 'download' ? [join(tmp, 'never.csv.gz')] : [];
+            const err = await client.database[method]('cdn_ip_v1', 'csvgz', ...rest).then(() => undefined, (e) => e);
+            assert.ok(err !== undefined, `${method} ${link} answered`);
+            // Message, trace, cause and every property.
+            assert.equal(inspect(err, { depth: 10, showHidden: true }).includes(signature), false, `${method} ${link}`);
+            if (!link.includes(String(dying.address().port))) {
+                assert.ok(err instanceof InternetDataError, `${method} ${link}: ${err}`);
+                assert.deepEqual([err.kind, err.message], ['network', 'object storage could not be reached'], link);
+            }
+        }
+    }
 });
 
 for (const method of ['download', 'downloadBytes']) {
