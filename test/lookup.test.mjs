@@ -866,7 +866,8 @@ test('a place reads as served, its point a double or null, and a free answer and
         assert.equal(result.place.longitude, PLACE.longitude);
         assert.equal(result.raw.is_place, true);
         assert.deepEqual(Object.keys(result.place).sort(),
-            ['brand', 'category', 'city', 'confidence', 'country', 'iata', 'latitude', 'longitude', 'name']);
+            ['brand', 'category', 'city', 'confidence', 'coord_precision', 'country', 'iata', 'latitude', 'longitude',
+                'name', 'region']);
     }
     const points = {
         'no known point': { latitude: null, longitude: null },
