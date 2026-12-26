@@ -723,11 +723,13 @@ function timeoutWarnings(t) {
     return seen;
 }
 
-// Each a user or password in a base URL, in a spelling the URL parser takes, the last three taking none.
+// Each a user or password in a base URL, as the URL parser reads it or as whoever wrote it meant it.
 const LOGINS = [
     'http://user:s3cret@127.0.0.1:1', 'https://s3cret@api.example.com', 'http://:s3cret@127.0.0.1:1',
     'http:user:s3cret@127.0.0.1:1', 'http:\\\\user:s3cret@127.0.0.1:1', ' HTTP://user:s3cret@127.0.0.1:1',
     'http://user:s3\ncret@127.0.0.1:1', 'http://user:s3cret@127.0.0.1:99999', '//user:s3cret@127.0.0.1:1/',
+    // A password with a `/`, `?` or `#` left unescaped ends the host early, and the URL does not parse.
+    'https://user:s3/cret@api.example.com', 'http://user:s3?cret@127.0.0.1:1', 'http://user:s3#cret@127.0.0.1:1',
 ];
 
 // Node.js's `Request` takes no URL with a login, nor does a browser's, so through 3.8.1 every call of such a

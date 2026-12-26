@@ -44,6 +44,10 @@ export function unwrap<T>(res: Res): T {
 // slash there, and drops tabs, newlines and leading blanks wherever they are.
 const LOGIN = /^([a-z][a-z0-9+.-]*:[/\\]*|[/\\]{2,})[^/\\?#]*@/i;
 
+// Any `@` in a URL naming a host. A password holding an unescaped `/`, `?` or `#` ends the host early, so
+// LOGIN misses its `@`, and the URL parser refuses the whole.
+const AT = /^([a-z][a-z0-9+.-]*:|[/\\]{2}).*@/i;
+
 function parsedText(url: string): string {
     return url.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
 }
@@ -54,7 +58,7 @@ function parsedText(url: string): string {
  * and there it stays. The message never repeats it.
  */
 export function checkBaseUrl(baseUrl: string): string {
-    if (LOGIN.test(parsedText(baseUrl))) {
+    if (AT.test(parsedText(baseUrl))) {
         try {
             new Request(baseUrl);
         } catch {
