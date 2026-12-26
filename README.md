@@ -33,7 +33,7 @@ console.log(result.asn.name);           // the network announcing it
 
 ### On a paid plan
 
-A paid plan answers more: `is_vpn`, `is_hosting`, `is_cdn`, the five proxy flags, `is_bot`, `is_carrier`, `is_satellite` and the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent) as well, the company and its abuse contact, city-level location, the whois records, the detail behind each flag, and `user_agent` for a lookup that sends one, each on a plan that includes it. `is_ispproxy` and `ispproxy` mark an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy. `is_place` (on a paid plan) says the address's range serves a place, such as an airport, a hotel or a campus, and `place` (on a paid plan that includes it) says which: its category, name, brand, city, country, an airport's IATA code and how sure the match is, with the place's own `latitude` and `longitude` where the plan includes them, `null` where the place has no known point. A lookup raises `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap ([a capped answer raises](#a-capped-answer-raises)).
+A paid plan answers more: `is_vpn`, `is_hosting`, `is_cdn`, the five proxy flags, `is_bot`, `is_carrier`, `is_satellite` and the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent) as well, the company and its abuse contact, city-level location, the whois records, the detail behind each flag, and `user_agent` for a lookup that sends one, each on a plan that includes it. `is_ispproxy` and `ispproxy` mark an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy. `is_place` (on a paid plan) says the address's range serves a place, such as an airport, a hotel or a campus, and `place` (on a paid plan that includes it) says which: its category, name, brand, city, region, country, an airport's IATA code and how sure the match is, with the place's `latitude` and `longitude` where the plan includes them, `null` for a place that moves, and `coord_precision`, what that point is of: the place itself, its street address, or the center of its postal code or city. A lookup raises `quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap ([a capped answer raises](#a-capped-answer-raises)).
 
 ```js
 const result = await client.lookup('146.70.116.130');
@@ -42,7 +42,7 @@ console.log(result.vpn?.provider);   // on a paid plan
 console.log(result.location.city);   // on a paid plan
 console.log(result.company?.name);   // who uses the address, on a paid plan that includes it
 console.log(result.bot?.agents);     // ['Googlebot'] for a crawler's address, on a paid plan
-console.log(result.place?.name);    // 'Heathrow Airport' for an airport's range, on a paid plan that includes it
+console.log(result.place?.name);    // 'London Heathrow Airport' for an airport's range, on a paid plan that includes it
 ```
 
 ### An AS or a domain

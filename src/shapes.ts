@@ -125,7 +125,7 @@ export const BOT_DETAIL_TYPES: Record<string, Kind> = {
 // so a place with no known point reads as served, a number as a double, and a string is refused.
 export const PLACE_DETAIL_TYPES: Record<string, Kind> = {
     category: 'string', name: 'string', brand: 'string', latitude: 'number', longitude: 'number', city: 'string',
-    country: 'string', iata: 'string', confidence: 'string',
+    country: 'string', iata: 'string', confidence: 'string', region: 'string', coord_precision: 'string',
 };
 // `verdict` is a closed list in the spec, read as a string so a value added later comes back as served.
 export const USER_AGENT_VERDICT_TYPES: Record<string, Kind> = { agent: 'string', kind: 'string', verdict: 'string' };
