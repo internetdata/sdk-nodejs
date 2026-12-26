@@ -25,7 +25,7 @@ import {
     isDomainLookup, isDownloadList, isEntitlement, isLookup,
 } from './shapes.js';
 import {
-    asError, checkConcurrency, checkRetries, checkTimeout, deadline, readable, unwrap, withRetry,
+    asError, checkBaseUrl, checkConcurrency, checkRetries, checkTimeout, deadline, readable, unwrap, withRetry,
 } from './transport.js';
 import { DATABASE_FORMATS, toAsnResult, toDomainResult, toResult } from './types.js';
 import type {
@@ -116,7 +116,9 @@ export interface Options {
     apiKey?: string;
     /**
      * Default `https://api.internetdata.io`. The `oauth` calls go to the apex
-     * this names: `api.` dropped, and `api-<env>.` read as `<env>.`.
+     * this names: `api.` dropped, and `api-<env>.` read as `<env>.`. A user and
+     * password in it are refused where `fetch` cannot send them, as on Node.js
+     * and in a browser, and are left out of `oauth.authorizationUrl` elsewhere.
      */
     baseUrl?: string;
     /** Pass `false` to disable caching. */
@@ -214,7 +216,7 @@ export class InternetData {
         const apiKey = checkApiKey(options.apiKey);
         // Every path appended starts with a slash, and a second one is another
         // path, which the API answers with a redirect.
-        const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
+        const baseUrl = checkBaseUrl((options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, ''));
         this.client = portable(createConfig({
             baseUrl: baseUrl,
             // Without a key there is no auth callback, so no `Authorization` header is

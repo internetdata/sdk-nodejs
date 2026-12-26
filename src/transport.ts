@@ -40,6 +40,40 @@ export function unwrap<T>(res: Res): T {
     return res.data as T;
 }
 
+// A user and password in a URL, after the scheme or a leading `//`. The URL parser reads any run of either
+// slash there, and drops tabs, newlines and leading blanks wherever they are.
+const LOGIN = /^([a-z][a-z0-9+.-]*:[/\\]*|[/\\]{2,})[^/\\?#]*@/i;
+
+function parsedText(url: string): string {
+    return url.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
+}
+
+/**
+ * The base URL as given, or refused where it holds a login this runtime cannot send: the `Request` of
+ * Node.js and of a browser takes no URL with one, so every call would fail. Deno's sends it as basic auth,
+ * and there it stays. The message never repeats it.
+ */
+export function checkBaseUrl(baseUrl: string): string {
+    if (LOGIN.test(parsedText(baseUrl))) {
+        try {
+            new Request(baseUrl);
+        } catch {
+            throw new InternetDataError(
+                'bad_request', 'baseUrl must not hold a user or password, which fetch cannot send',
+            );
+        }
+    }
+    return baseUrl;
+}
+
+/** A URL less any user and password in it, for a link meant for a visitor's browser. */
+export function withoutLogin(url: string): string {
+    const text = parsedText(url);
+    // An empty login, a bare `@`, is left as it is: it names nobody.
+    const cut = text.replace(LOGIN, (all, before: string) => (/[^:@]/.test(all.slice(before.length)) ? before : all));
+    return cut === text ? url : cut;
+}
+
 /**
  * The longest delay `setTimeout` runs as asked. It runs anything longer, and
  * anything that is not a positive number, as 1 ms, with a warning on stderr.

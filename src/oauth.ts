@@ -10,7 +10,7 @@ import {
     OauthExpiredTokenError,
 } from './errors.js';
 import {
-    checkTimeout, deadline, MAX_TIMEOUT_MS, withRetry, type Res,
+    checkTimeout, deadline, MAX_TIMEOUT_MS, withoutLogin, withRetry, type Res,
 } from './transport.js';
 
 /** Per-call overrides for one OAuth request. Anything omitted falls back to the client's setting. */
@@ -251,7 +251,7 @@ export class OauthApi {
             .filter((param): param is [string, string] => param[1] !== undefined)
             .map(([name, value]) => `${name}=${percentEncode(name, value)}`)
             .join('&');
-        return `${this.client.getConfig().baseUrl ?? ''}/oauth/authorize?${query}`;
+        return `${withoutLogin(this.client.getConfig().baseUrl ?? '')}/oauth/authorize?${query}`;
     }
 
     /**
