@@ -94,9 +94,13 @@ test('a trial_expired member caps nothing: the answer returns, and is no member 
 // A Cloudflare Worker drops a timer whose request ends before it fires, so nothing that waits on one happens.
 test('an answer expires where no timer ever fires', async (t) => {
     let now = 1_000_000;
-    const wait = setTimeout;
     t.mock.method(performance, 'now', () => now);
-    t.mock.method(globalThis, 'setTimeout', () => ({ unref: () => {} }));
+    // By assignment: Deno's test runner cannot mock it.
+    const wait = globalThis.setTimeout;
+    t.after(() => {
+        globalThis.setTimeout = wait;
+    });
+    globalThis.setTimeout = () => ({ unref: () => {} });
     const server = api();
     const client = new InternetData({ fetch: server.fetch, cache: { ttlMs: 5000 } });
 

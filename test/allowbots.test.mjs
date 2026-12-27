@@ -278,9 +278,13 @@ test('nothing is said to be withheld from a request that named no crawler, a pri
 // As on a Cloudflare Worker, which drops a timer whose request ends before it fires.
 test('an address\'s crawler agents are forgotten after an hour where no timer ever fires', async (t) => {
     let now = 1_000_000;
-    const wait = setTimeout;
     t.mock.method(performance, 'now', () => now);
-    t.mock.method(globalThis, 'setTimeout', () => ({ unref: () => {} }));
+    // By assignment: Deno's test runner cannot mock it.
+    const wait = globalThis.setTimeout;
+    t.after(() => {
+        globalThis.setTimeout = wait;
+    });
+    globalThis.setTimeout = () => ({ unref: () => {} });
     const c = core(origin('verified'), { allowBots: true });
     const lookups = [];
     for (let n = 1; n <= MAX_AGENTS_PER_ADDRESS + 1; n++) {
