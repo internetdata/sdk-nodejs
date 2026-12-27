@@ -228,6 +228,8 @@ export class InternetData {
         this.cache = options.cache === false ? null : new LRUCache<string, Result, () => Promise<Result>>({
             max: Math.min(checkCacheOption('max', options.cache?.max) ?? 10_000, CACHE_HELD_MAX),
             ttl: ttlMs,
+            // Read the clock each time: a Cloudflare Worker can drop the timer that forgets a remembered reading.
+            ttlResolution: 0,
             // Concurrent misses for one key share one request: every
             // `fetch()` while it is in flight gets the same promise, and a
             // failure rejects them all and is cached for none.

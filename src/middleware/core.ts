@@ -396,6 +396,8 @@ function crawlerAgents() {
     const seen = new LRUCache<string, string[]>({
         max: 10_000,
         ttl: AGENTS_TTL_MS,
+        // Read the clock each time: a Cloudflare Worker can drop the timer that forgets a remembered reading.
+        ttlResolution: 0,
         maxSize: 4_000_000,
         sizeCalculation: (list) => list.reduce((n, a) => n + a.length, 0) || 1,
     });

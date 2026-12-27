@@ -91,6 +91,26 @@ test('a trial_expired member caps nothing: the answer returns, and is no member 
     assert.equal(answer.capReached, undefined);
 });
 
+// A Cloudflare Worker drops a timer whose request ends before it fires, so nothing that waits on one happens.
+test('an answer expires where no timer ever fires', async (t) => {
+    let now = 1_000_000;
+    const wait = setTimeout;
+    t.mock.method(performance, 'now', () => now);
+    t.mock.method(globalThis, 'setTimeout', () => ({ unref: () => {} }));
+    const server = api();
+    const client = new InternetData({ fetch: server.fetch, cache: { ttlMs: 5000 } });
+
+    await client.lookup('45.83.91.1');
+    // A hit reads the clock.
+    await client.lookup('45.83.91.1');
+    assert.equal(server.state.requests, 1);
+    await new Promise((r) => wait(r, 5));
+    now += 5001;
+    await client.lookup('45.83.91.1');
+
+    assert.equal(server.state.requests, 2);
+});
+
 // lru-cache reads a zero or NaN TTL as none, so a reduced answer would stay for good,
 // and a zero size as no bound.
 test('a cache TTL or size that is not a whole number from 1 is refused where it is set', () => {

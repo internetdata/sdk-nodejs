@@ -275,6 +275,26 @@ test('nothing is said to be withheld from a request that named no crawler, a pri
     }
 });
 
+// As on a Cloudflare Worker, which drops a timer whose request ends before it fires.
+test('an address\'s crawler agents are forgotten after an hour where no timer ever fires', async (t) => {
+    let now = 1_000_000;
+    const wait = setTimeout;
+    t.mock.method(performance, 'now', () => now);
+    t.mock.method(globalThis, 'setTimeout', () => ({ unref: () => {} }));
+    const c = core(origin('verified'), { allowBots: true });
+    const lookups = [];
+    for (let n = 1; n <= MAX_AGENTS_PER_ADDRESS + 1; n++) {
+        lookups.push(await c.evaluate(request({ 'user-agent': crawler(n) })));
+    }
+    assert.equal(lookups.at(-1).agentWithheld, true);
+
+    await new Promise((r) => wait(r, 5));
+    now += 60 * 60 * 1000 + 1;
+    const later = await c.evaluate(request({ 'user-agent': crawler(MAX_AGENTS_PER_ADDRESS + 1) }));
+
+    assert.equal('agentWithheld' in later, false);
+});
+
 test('allowBots is checked when the middleware is built', () => {
     const o = origin('verified');
     assert.throws(() => createCore({ client: o.client, allowBots: true }, selectors.defaultIpSelector),
