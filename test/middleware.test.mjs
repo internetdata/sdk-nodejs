@@ -840,6 +840,23 @@ test('a 404 says to check the base URL, naming neither it nor the answer, and no
     assert.ok(!/127\.0\.0\.1|wrong-prefix|nothing-of-this/.test(errors[0]) && !errors[0].includes(PUBLIC_IP), errors[0]);
 });
 
+// A visitor writes the zone, and a gateway that decodes `%2F` may answer the path it makes with a 404.
+test('a 404 for a zoned address says nothing', async () => {
+    const errors = [];
+    const core = createCore({
+        client: clientAnswering(() => [404, {}, { error: 'not found' }]),
+        onError: (m) => errors.push(m),
+        onWarn: (m) => errors.push(m),
+    }, defaultIpSelector);
+
+    const zoned = await core.evaluate(req({}, '2606:4700:4700::1111%x/y'));
+    assert.deepEqual([zoned.error.status, zoned.blocked, errors], [404, false, []]);
+
+    await core.evaluate(req({}, '2606:4700:4700::1111'));
+    assert.equal(errors.length, 1, errors.join('; '));
+    assert.match(errors[0], /a lookup raised bad_request with status 404/);
+});
+
 test('the quota, a refused key and a passing failure each have a minute of their own', async () => {
     const q = data.middleware.quotaSpent;
     const answers = [

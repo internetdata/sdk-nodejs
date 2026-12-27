@@ -281,7 +281,8 @@ export function createCore<Req>(
                         break;
                     case 'bad_request':
                         // The API answers no address with a 404, so the base URL is wrong and nobody is checked.
-                        if (error.status === 404) {
+                        // A zoned one is sent with its zone, text a visitor writes, and a gateway may 404 that.
+                        if (error.status === 404 && !ip.includes('%')) {
                             logRefused('[internetdata] a lookup raised bad_request with status 404, which the API '
                                 + `answers no address with, so requests are not being checked. This one was ${fate}, `
                                 + 'with nothing attached. Check the base URL (logged at most once a minute).');
