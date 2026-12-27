@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.9.1 - 2026-12-27
+
+### Fixes
+
+- Let cached answers expire on Cloudflare Workers ([`7888d5e`](https://github.com/internetdata/sdk-nodejs/commit/7888d5efcc81fe13e266f15624cfc3f22e22a05e))
+- Middleware: an onWarn that throws no longer stops the app or fails a request ([`04a99fb`](https://github.com/internetdata/sdk-nodejs/commit/04a99fbcdff9c3da2c09dd8cb8729b7aa314ffb3))
+- Middleware: log nothing for a 404 to a zoned address ([`f4dd196`](https://github.com/internetdata/sdk-nodejs/commit/f4dd196acaa0430c1b9cecfd08878effdbab7532))
+- Send the sign-in calls to the apex when the base URL holds a login ([`c087b34`](https://github.com/internetdata/sdk-nodejs/commit/c087b34a33d144fe9f15ee02bfcb31a627798892))
+- Middleware: recognize four more crawlers ([`57d837b`](https://github.com/internetdata/sdk-nodejs/commit/57d837bfc1779c86f911029c5d9ba8d1513f4f86))
+
 ## 3.9.0 - 2026-12-26
 
 ### Features
