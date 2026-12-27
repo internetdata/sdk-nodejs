@@ -46,6 +46,41 @@ const DEVICE = {
     expires_in: 900, interval: 5,
 };
 
+// Deno's `Request` takes a URL with a login, which Node.js's refuses, so there the client keeps it.
+test('a login in an api. base URL leaves the sign-in calls on the apex', async (t) => {
+    const NodeRequest = globalThis.Request;
+    t.after(() => {
+        globalThis.Request = NodeRequest;
+    });
+    const built = [];
+    globalThis.Request = class extends NodeRequest {
+        constructor(input, init) {
+            const url = input instanceof NodeRequest ? input : String(input);
+            if (typeof url === 'string') {
+                built.push(url);
+            }
+            super(typeof url === 'string' ? url.replace(/\/\/[^/]*@/, '//') : url, init);
+        }
+    };
+    const fetch = async () => Response.json(EVERY_REQUIRED_MEMBER);
+
+    for (const [baseUrl, authServer] of [
+        ['https://user:s3cret@api.example.test', 'https://user:s3cret@example.test'],
+        ['https://user:s3cret@api-staging.example.test', 'https://user:s3cret@staging.example.test'],
+        ['https://api.user:s3cret@api.example.test', 'https://api.user:s3cret@example.test'],
+        // A user named like the host is no `api.` to drop.
+        ['https://api.user:s3cret@example.test', 'https://api.user:s3cret@example.test'],
+    ]) {
+        const client = new InternetData({ baseUrl: baseUrl, fetch: fetch });
+        built.length = 0;
+        await client.oauth.metadata();
+        assert.equal(built.at(-1), `${authServer}/.well-known/oauth-authorization-server`, baseUrl);
+        const link = client.oauth.authorizationUrl('c', 'http://127.0.0.1/cb', 'x');
+        const host = authServer.slice(authServer.indexOf('@') + 1);
+        assert.ok(link.startsWith(`https://${host}/oauth/authorize?`), `${baseUrl}: ${link}`);
+    }
+});
+
 test('no OAuth request carries the API key', async () => {
     const { apiKey, forbiddenHeaders, forbiddenQuery } = corpus.noCredential;
     const stub = oauthStub([{ status: 200, body: EVERY_REQUIRED_MEMBER }]);

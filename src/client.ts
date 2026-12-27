@@ -585,11 +585,14 @@ export class InternetData {
  * The host the `oauth` calls go to: the apex, since the authorization server is
  * mounted there and not on the API host. `https://api.internetdata.io` is
  * `https://internetdata.io` and `https://api-<env>.internetdata.io` is
- * `https://<env>.internetdata.io`; any other base URL is used as given.
+ * `https://<env>.internetdata.io`, with or without a user and password; any
+ * other base URL is used as given.
  */
 function apexOf(baseUrl: string): string {
-    return baseUrl.replace(/^(https?:\/\/)api(?:-([^./:@]+))?\./i, (_, scheme: string, env?: string) => (
-        env === undefined ? scheme : `${scheme}${env}.`
+    // The host may come past a login, and the lookahead keeps a user named `api.` something from passing for it.
+    const apiHost = /^(https?:\/\/(?:[^/\\?#]*@)?)api(?:-([^./:@]+))?\.(?![^/\\?#]*@)/i;
+    return baseUrl.replace(apiHost, (_, start: string, env?: string) => (
+        env === undefined ? start : `${start}${env}.`
     ));
 }
 
