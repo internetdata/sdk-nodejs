@@ -340,7 +340,7 @@ export function warnUnknownOptions(options: object, adapterOptions: readonly str
         : (message: string) => console.warn(message);
     for (const key of Object.keys(options)) {
         if (!names.includes(key)) {
-            warn(`internetdata: unknown option ${JSON.stringify(key)}, which does nothing. `
+            say(warn, `internetdata: unknown option ${JSON.stringify(key)}, which does nothing. `
                 + optionHint(key, names));
         }
     }
@@ -525,8 +525,6 @@ function report(action: MissingFieldAction, warn: (message: string) => void, mes
 }
 
 // A key that is refused or past its quota is refused on every request, so the log says so once a minute.
-// These lines are written while a request is being let through, so a sink that throws, such as a logger's
-// method handed over without its logger, sends the line to the console rather than failing the request.
 function oncePerMinute(sink: (message: string) => void): (message: string) => void {
     let last = -Infinity;
     return (message) => {
@@ -535,12 +533,18 @@ function oncePerMinute(sink: (message: string) => void): (message: string) => vo
             return;
         }
         last = now;
-        try {
-            sink(message);
-        } catch (err) {
-            console.error(message, err);
-        }
+        say(sink, message);
     };
+}
+
+// Lines are written as the middleware is built and while a request is being let through, so a sink that throws,
+// such as a logger's method handed over without its logger, sends the line to the console instead.
+function say(sink: (message: string) => void, message: string): void {
+    try {
+        sink(message);
+    } catch (err) {
+        console.error(message, err);
+    }
 }
 
 const LOG_INTERVAL_MS = 60_000;
@@ -562,6 +566,6 @@ function onceEach(sink: (message: string) => void): (message: string, key?: stri
             return;
         }
         seen.add(key);
-        sink(`[internetdata] ${message}`);
+        say(sink, `[internetdata] ${message}`);
     };
 }

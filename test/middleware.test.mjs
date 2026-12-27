@@ -879,6 +879,24 @@ test('a log function that throws leaves a failed lookup failing open', async (t)
     assert.equal(printed.mock.callCount(), 3);
 });
 
+// These are written when the middleware is built or while a request is being let through.
+test('a warning function that throws stops neither the build nor a request', async (t) => {
+    const printed = t.mock.method(console, 'error', () => {});
+    const broken = () => {
+        throw new TypeError('no logger');
+    };
+    assert.doesNotThrow(() => createCore({ onWarn: broken }, defaultIpSelector), 'no API key');
+    const core = createCore({
+        client: clientServing(FREE), blockCondition: { isHosting: true }, onWarn: broken,
+    }, defaultIpSelector);
+    // A plan gap, a private address and no address.
+    for (const ip of [PUBLIC_IP, '10.0.0.1', '']) {
+        assert.equal((await core.evaluate(req({}, ip))).blocked, false, ip);
+    }
+    assert.equal(printed.mock.callCount(), 4);
+    assert.match(printed.mock.calls[0].arguments[0], /^\[internetdata\] no API key is set/);
+});
+
 test('a lookup past the deadline is told as a warning', async () => {
     const warnings = [];
     const hung = new InternetData({ retries: 0, cache: false, fetch: () => new Promise(() => {}) });

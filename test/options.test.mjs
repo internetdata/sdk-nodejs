@@ -124,3 +124,16 @@ test('createCore alone warns of nothing, an adapter\'s key and a typo included',
         warn.mock.restore();
     }
 });
+
+// Such as a logger's method handed over without its logger.
+test('an onWarn that throws does not stop the warning or the build', (t) => {
+    const printed = t.mock.method(console, 'error', () => {});
+    const broken = () => {
+        throw new TypeError('no logger');
+    };
+
+    warnUnknownOptions({ blockConditon: true, alow_bots: true, onWarn: broken });
+
+    assert.equal(printed.mock.callCount(), 2);
+    assert.match(printed.mock.calls[0].arguments[0], /unknown option "blockConditon"/);
+});
