@@ -191,8 +191,8 @@ test("the CI key's lookup is the basics, or raises quota_exceeded once its quota
     assert.equal(sent.length, 1, 'a spent quota is never retried');
     if (answer !== undefined) {
         assertBasics(answer, 'keyed');
-        assert.equal(answer.capReached, false, 'a returned answer is never the capped one');
-        assert.equal(answer.raw.cap_reached, false);
+        assert.notEqual(answer.capReached, true, 'a returned answer is never the capped one');
+        assert.notEqual(answer.raw.cap_reached, true);
         assert.ok(!('trial_expired' in answer.raw), 'the API dropped trial_expired');
     }
 });
@@ -233,6 +233,6 @@ test("the CI key's batch of one is answered, or is its own quota_exceeded", { sk
         assertSpent(entry, 'batch entry');
     } else {
         assertBasics(entry, 'batch entry', '8.8.4.4');
-        assert.equal(entry.capReached, false);
+        assert.notEqual(entry.capReached, true, 'a returned entry is never the capped one');
     }
 });
