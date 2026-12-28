@@ -138,7 +138,8 @@ export interface MiddlewareOptions<Req> {
     /** Skip classification for this request entirely. */
     skip?: (request: Req) => boolean;
     /**
-     * Where warnings go. Defaults to `console.warn`. A lookup that fails as `network`, `server_error`
+     * Where warnings go. Defaults to `console.warn`. One that throws, or whose promise rejects, has its line
+     * written to `console.error` instead, as `onError`'s is. A lookup that fails as `network`, `server_error`
      * or `rate_limited` is told here, at most once a minute per middleware, whatever the number of
      * requests it fails, and so, once when it is built, is a middleware with no API key and no client.
      */
@@ -538,13 +539,15 @@ function oncePerMinute(sink: (message: string) => void): (message: string) => vo
     };
 }
 
-// Lines are written as the middleware is built and while a request is being let through, so a sink that throws,
-// such as a logger's method handed over without its logger, sends the line to the console instead.
-function say(sink: (message: string) => void, message: string): void {
+// Lines are written as the middleware is built and while a request is being let through, so a sink that fails,
+// such as a logger's method handed over without its logger, sends the line to the console instead. An `async`
+// sink fails by rejecting, and a rejection nobody handles ends a Node.js process.
+function say(sink: (message: string) => unknown, message: string): void {
+    const failed = (err: unknown) => console.error(message, err);
     try {
-        sink(message);
+        Promise.resolve(sink(message)).catch(failed);
     } catch (err) {
-        console.error(message, err);
+        failed(err);
     }
 }
 
