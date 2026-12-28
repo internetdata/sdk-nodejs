@@ -25,7 +25,8 @@ import {
     isDomainLookup, isDownloadList, isEntitlement, isLookup,
 } from './shapes.js';
 import {
-    asError, checkBaseUrl, checkConcurrency, checkRetries, checkTimeout, deadline, readable, unwrap, withRetry,
+    asError, checkBaseUrl, checkConcurrency, checkRetries, checkTimeout, deadline, readable, unwrap, withoutLogin,
+    withRetry,
 } from './transport.js';
 import { DATABASE_FORMATS, toAsnResult, toDomainResult, toResult } from './types.js';
 import type {
@@ -131,8 +132,8 @@ export interface Options {
     /** Pass `false` to disable caching. */
     cache?: CacheOptions | false;
     /**
-     * Concurrent batch requests - chunks of up to 1000 addresses - during a
-     * batch, a whole number from 1. Default 8.
+     * Concurrent batch requests - chunks of up to 1000 addresses and 512 KB -
+     * during a batch, a whole number from 1. Default 8.
      */
     concurrency?: number;
     /** Retry attempts for a transient failure, a whole number from 0. Default 2. */
@@ -225,7 +226,8 @@ export class InternetData {
         // path, which the API answers with a redirect.
         const baseUrl = checkBaseUrl((options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, ''));
         this.client = portable(createConfig({
-            baseUrl: baseUrl,
+            // A runtime that takes a login in a URL sends it as Basic auth, beside the key's own header.
+            baseUrl: apiKey === undefined ? baseUrl : withoutLogin(baseUrl),
             // Without a key there is no auth callback, so no `Authorization` header is
             // sent at all, rather than an empty one.
             ...(apiKey === undefined ? {} : { auth: bearerOnly(apiKey) }),

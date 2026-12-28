@@ -512,6 +512,51 @@ test('the key is sent in the Authorization header and nowhere else', async () =>
     assert.equal(seen.xApiKey, null, 'one credential form, not three');
 });
 
+// Node.js's `Request` takes no URL with a login, so this one stands in for a runtime's that does, as Deno's,
+// which sends the login as Basic auth beside the request's own headers: through 3.9.1 every call sent both.
+test('a base URL with a login sends the API key alone, and the login only without one', async (t) => {
+    const NativeRequest = globalThis.Request;
+    t.after(() => {
+        globalThis.Request = NativeRequest;
+    });
+    globalThis.Request = class extends NativeRequest {
+        constructor(input, init) {
+            const login = typeof input === 'string' ? /^(https?:\/\/)([^/?#]*)@/.exec(input) : null;
+            super(login === null ? input : input.replace(login[0], login[1]), init);
+            if (login !== null) {
+                this.headers.append('authorization', `Basic ${btoa(login[2])}`);
+            }
+        }
+    };
+    const sent = [];
+    const fetch = async (input) => {
+        const path = new URL(input.url).pathname;
+        sent.push([path, input.headers.get('authorization')]);
+        if (path === '/api/v2/database/download') {
+            return new Response(null, { status: 302, headers: { location: 'https://s3.invalid/f' } });
+        }
+        if (path === '/batch') {
+            return Response.json({ results: {}, errors: {} });
+        }
+        return Response.json(path === '/api/v2/database/list' ? { databases: [] } : served('8.8.8.8'));
+    };
+    const paths = ['/8.8.8.8', '/batch', '/api/v2/database/list', '/api/v2/database/download'];
+
+    for (const [apiKey, login, expected] of [
+        [KEY, 'user:pass', `Bearer ${KEY}`],
+        [KEY, 's3cret', `Bearer ${KEY}`],
+        [undefined, 'user:pass', `Basic ${btoa('user:pass')}`],
+    ]) {
+        const client = new InternetData({ apiKey: apiKey, baseUrl: `https://${login}@api.example.test`, fetch: fetch });
+        sent.length = 0;
+        await client.lookup('8.8.8.8');
+        await client.lookupBatch(['9.9.9.9', '1.1.1.1']);
+        await client.database.list();
+        await client.database.downloadUrl('bogon_ip_v1', 'mmdb');
+        assert.deepEqual(sent, paths.map((path) => [path, expected]), `${apiKey} ${login}`);
+    }
+});
+
 // Answers every call the way its path expects and records the paths, so a
 // doubled slash shows up as a path rather than as whatever a server makes of it.
 function pathRecordingFetch() {
