@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.10.0 - 2026-12-28
+
+### Features
+
+- Answer how a residential or mobile proxy address matched ([`eff941f`](https://github.com/internetdata/sdk-nodejs/commit/eff941f92579fee6ede2726306005b41291fd356))
+
+### Fixes
+
+- Middleware: recognize five more crawlers ([`b18d67d`](https://github.com/internetdata/sdk-nodejs/commit/b18d67d25cae0d024cacff59eefbfbf2ad1f7090))
+- Keep over-long batch lines from failing the addresses sent with them ([`7d03d53`](https://github.com/internetdata/sdk-nodejs/commit/7d03d5324c470d9daaaee56f863157a5655cbca3))
+- Send the API key alone where the base URL holds a login ([`4eab599`](https://github.com/internetdata/sdk-nodejs/commit/4eab599804b5d6c0e042c887eab4f0a232fa882a))
+- Hand back no download link that is not a whole URL ([`5a15477`](https://github.com/internetdata/sdk-nodejs/commit/5a15477a61b12705ee211394c71fedfe595853c7))
+- Middleware: a log function whose promise rejects no longer ends the process ([`26e2fbf`](https://github.com/internetdata/sdk-nodejs/commit/26e2fbf4ecfd46597f2c8946c5d89570355a6db8))
+
 ## 3.9.1 - 2026-12-27
 
 ### Fixes
