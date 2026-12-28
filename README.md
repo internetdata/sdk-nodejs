@@ -96,7 +96,7 @@ Usage counts against your organization's quota, from `window_start` to `window_e
 
 ### Batch lookup
 
-Look up as many addresses as you like in one call. Bogons and cached answers are handled locally, and the rest go to the batch endpoint in chunks of up to 1000, in parallel. The batch endpoint needs a paid plan:
+Look up as many addresses as you like in one call. Bogons and cached answers are handled locally, and the rest go to the batch endpoint in chunks of up to 1000 addresses and 512 KB, in parallel, so a very long line never fails the others. The batch endpoint needs a paid plan:
 
 ```js
 const results = await client.lookupBatch(['146.70.116.130', '8.8.8.8', '1.1.1.1']);

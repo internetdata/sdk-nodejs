@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { test } from 'node:test';
 
 import { DEFAULT_BASE_URL, InternetData, InternetDataError, isBogon } from '../dist/index.js';
@@ -311,6 +312,74 @@ const STALLS = {
         status: 200, headers: { 'content-type': 'application/json' },
     }),
 };
+
+// Answers POST /batch as the API does: a body past 512 KB is refused whole, and text that is no address
+// gets its own 400.
+function limitedBatchFetch() {
+    const sizes = [];
+    const fetch = async (input) => {
+        const body = await input.text();
+        sizes.push(Buffer.byteLength(body));
+        if (Buffer.byteLength(body) > 512 * 1024) {
+            return Response.json({ error: 'request body too large' }, { status: 413 });
+        }
+        const results = {};
+        const errors = {};
+        for (const ip of JSON.parse(body).ips) {
+            if (isIP(ip)) {
+                results[ip] = served(ip);
+            } else {
+                errors[ip] = { status: 400, error: 'not a valid IP address' };
+            }
+        }
+        return Response.json({ results: results, errors: errors });
+    };
+    return { fetch: fetch, sizes: sizes };
+}
+
+const PUBLIC = Array.from({ length: 940 }, (_, i) => `8.8.${i >> 8}.${i & 255}`);
+
+test('over-long lines in a batch cost only their own entries', async () => {
+    // Two bytes a character, so a limit counted in characters would not split these.
+    const junk = Array.from({ length: 60 }, (_, i) => `${String(i).padStart(2, '0')}${'é'.repeat(4499)}`);
+    assert.equal(Buffer.byteLength(junk[0]), 9000);
+    const t = limitedBatchFetch();
+    const client = new InternetData({ apiKey: KEY, fetch: t.fetch, retries: 0 });
+
+    const answers = await client.lookupBatch([...PUBLIC.slice(0, 500), ...junk, ...PUBLIC.slice(500)]);
+
+    assert.equal(answers.size, 1000);
+    assert.deepEqual(PUBLIC.filter((ip) => answers.get(ip).ip !== ip), []);
+    assert.deepEqual(junk.map((line) => answers.get(line).status), junk.map(() => 400));
+    assert.ok(t.sizes.length > 1 && t.sizes.every((size) => size <= 512 * 1024), `sent ${t.sizes}`);
+});
+
+test('an entry too long for any request is sent alone and costs only itself', async () => {
+    const huge = 'x'.repeat(600_000);
+    const t = limitedBatchFetch();
+    const client = new InternetData({ apiKey: KEY, fetch: t.fetch, retries: 0 });
+
+    const answers = await client.lookupBatch([huge, '8.8.8.8']);
+
+    assert.deepEqual([...answers.keys()], [huge, '8.8.8.8']);
+    assert.equal(answers.get(huge).status, 413);
+    assert.equal(answers.get('8.8.8.8').ip, '8.8.8.8');
+    assert.equal(t.sizes.length, 2);
+});
+
+// Quotes take two bytes each once serialized, so counting an agent's own length would send too much.
+test('a batch counts its user agents and their JSON escaping', async () => {
+    const ips = PUBLIC.slice(0, 500);
+    const t = limitedBatchFetch();
+    const client = new InternetData({ apiKey: KEY, fetch: t.fetch, retries: 0 });
+
+    const answers = await client.lookupBatch(ips, {
+        userAgents: Object.fromEntries(ips.map((ip) => [ip, '"'.repeat(600)])),
+    });
+
+    assert.deepEqual(ips.filter((ip) => answers.get(ip).ip !== ip), []);
+    assert.ok(t.sizes.length > 1 && t.sizes.every((size) => size <= 512 * 1024), `sent ${t.sizes}`);
+});
 
 // Every call that takes per-call options, each surfacing its failure as a
 // rejection. A batch reports a failed chunk as every address's value instead of

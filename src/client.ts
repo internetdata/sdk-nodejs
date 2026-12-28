@@ -50,6 +50,12 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 // chunks of this size.
 const BATCH_MAX = 1000;
 
+// The longest body POST /batch reads: a longer one is refused whole, with a 413.
+const BATCH_MAX_BYTES = 512 * 1024;
+
+// A batch's body before any entry is in it.
+const BATCH_ENVELOPE = '{"ips":[],"user_agents":{}}';
+
 // The most entries a JavaScript Map holds in V8, so a larger cache could never fill. lru-cache allocates
 // for `max` when it is built: far past this it threw a bare RangeError or ran the process out of memory.
 const CACHE_MAX = 2 ** 24;
@@ -119,6 +125,7 @@ export interface Options {
      * this names: `api.` dropped, and `api-<env>.` read as `<env>.`. A user and
      * password in it are refused where `fetch` cannot send them, as on Node.js
      * and in a browser, and are left out of `oauth.authorizationUrl` elsewhere.
+     * With an `apiKey`, an API request sends the key alone, not the login.
      */
     baseUrl?: string;
     /** Pass `false` to disable caching. */
@@ -423,7 +430,8 @@ export class InternetData {
      * Bogons are answered locally and cached answers are reused, and an address
      * with a request already in flight, a lookup's or another batch's, awaits
      * that request; everything else goes to the batch endpoint in chunks of up
-     * to 1000 addresses, with at most `concurrency` chunks in flight, and a
+     * to 1000 addresses and 512 KB of body, so an over-long line never fails the
+     * others, with at most `concurrency` chunks in flight, and a
      * lookup arriving meanwhile awaits this batch's answer for its address.
      * Keyed by address rather than positional, so duplicates in the input
      * collapse to a single entry and the caller never has to line two lists up.
@@ -498,10 +506,7 @@ export class InternetData {
         // A per-call concurrency gets its own limiter; without one the call
         // would share the instance's budget and silently ignore the override.
         const limit = concurrency === undefined ? this.limit : pLimit(concurrency);
-        const chunks: string[][] = [];
-        for (let i = 0; i < pending.length; i += BATCH_MAX) {
-            chunks.push(pending.slice(i, i + BATCH_MAX));
-        }
+        const chunks = batchChunks(pending, agents);
         await Promise.all([
             ...chunks.map((chunk) => limit(async () => {
                 for (const [ip, answer] of await this.lookupChunk(chunk, agents, options)) {
@@ -728,6 +733,39 @@ function strictQuery(query: Record<string, unknown>): string {
 
 function strictEncode(value: string): string {
     return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+/**
+ * The requests a batch is sent in, each of at most BATCH_MAX addresses and a body the API reads, so
+ * over-long lines never take the rest down with them. One too long on its own is sent alone, and the
+ * API's 413 is its error. Measured entry by entry and never throwing: many enormous lines together are
+ * more than one string holds, and a throw here would leave the lookups awaiting this batch unsettled.
+ */
+function batchChunks(ips: string[], agents: Map<string, string>): string[][] {
+    const utf8 = new TextEncoder();
+    // A string longer than any body is not serialized at all.
+    const size = (text: string) => (
+        text.length > BATCH_MAX_BYTES ? text.length : utf8.encode(JSON.stringify(text)).length
+    );
+    const chunks: string[][] = [];
+    let chunk: string[] = [];
+    let bytes = BATCH_ENVELOPE.length;
+    for (const ip of ips) {
+        const agent = agents.get(ip);
+        // Its text and a comma in `ips`, and the text again beside its agent in `user_agents`.
+        const entry = size(ip) + 1 + (agent === undefined ? 0 : size(ip) + size(agent) + 2);
+        if (chunk.length === BATCH_MAX || (chunk.length > 0 && bytes + entry > BATCH_MAX_BYTES)) {
+            chunks.push(chunk);
+            chunk = [];
+            bytes = BATCH_ENVELOPE.length;
+        }
+        chunk.push(ip);
+        bytes += entry;
+    }
+    if (chunk.length > 0) {
+        chunks.push(chunk);
+    }
+    return chunks;
 }
 
 // An entry the batch returns: an answer with `capReached` true is its own `quota_exceeded`, as a lookup raises it,
