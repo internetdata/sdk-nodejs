@@ -401,8 +401,12 @@ test('no error from a download holds the signed link', async (t) => {
         dying.close();
         dying.closeAllConnections();
     });
-    const links = [
+    // No whole URL, so refused before the transfer, as an answer of the API's.
+    const unwhole = [
         `/obj?${signature}`, `http://127.0.0.1:99999/obj?${signature}`, `http://[bad/obj?${signature}`,
+    ];
+    const links = [
+        ...unwhole,
         `http://user:pass@127.0.0.1/obj?${signature}`, `http://127.0.0.1:1/obj?${signature}`,
         `http://127.0.0.1:${dying.address().port}/obj?${signature}`,
     ];
@@ -422,7 +426,10 @@ test('no error from a download holds the signed link', async (t) => {
             assert.equal(inspect(err, { depth: 10, showHidden: true }).includes(signature), false, `${method} ${link}`);
             if (!link.includes(String(dying.address().port))) {
                 assert.ok(err instanceof InternetDataError, `${method} ${link}: ${err}`);
-                assert.deepEqual([err.kind, err.message], ['network', 'object storage could not be reached'], link);
+                const told = unwhole.includes(link)
+                    ? ['server_error', 'expected a redirect to object storage']
+                    : ['network', 'object storage could not be reached'];
+                assert.deepEqual([err.kind, err.message], told, link);
             }
         }
     }

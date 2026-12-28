@@ -872,6 +872,7 @@ export class DatabaseApi {
      * gigabytes; it carries its own authorization, so it can be handed to
      * something that holds no API key. The link only has to be valid when a
      * transfer starts, so one already running isn't cut off when it lapses.
+     * Anything but a whole `http` or `https` URL is a `server_error`.
      */
     async downloadUrl(
         id: string, format: DatabaseFormat, options: DownloadUrlOptions = {},
@@ -892,8 +893,8 @@ export class DatabaseApi {
             }
             if (res.response.status === 302) {
                 const location = res.response.headers.get('location');
-                // Never the link: with none, or an empty one, there is nothing to fetch.
-                if (location !== null && location !== '') {
+                // Without a whole URL there is nothing to fetch. The message never quotes it.
+                if (location !== null && isWholeUrl(location)) {
                     return location;
                 }
             } else {
@@ -1018,6 +1019,11 @@ export class DatabaseApi {
             throw new InternetDataError('network', 'object storage could not be reached');
         }
     }
+}
+
+// A link a transfer can start from as it is: `/x`, `//host/x` and `x` are relative to a host the caller never saw.
+function isWholeUrl(link: string): boolean {
+    return /^https?:\/\/[^/\\?#]/i.test(link) && URL.canParse(link);
 }
 
 /**
