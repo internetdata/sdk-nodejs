@@ -248,6 +248,35 @@ test('skip claims the request and costs no lookup', async () => {
     assert.equal(calls, 0);
 });
 
+// From plain JavaScript `skip` can be `async`: its promise was compared with `true`, so it never skipped, and
+// one that rejected was an unhandled rejection, which ends a Node.js process.
+test('an async skip is awaited and obeyed', async () => {
+    for (const [answer, skipped] of [[true, true], [false, false], ['yes', false], [undefined, false]]) {
+        const stub = recording(PAID);
+        const core = createCore({ client: stub.client, skip: async () => answer }, defaultIpSelector);
+        const out = await core.evaluate(req());
+        assert.equal(out === undefined, skipped, `skip resolving ${answer}`);
+        assert.equal(stub.asked.length, skipped ? 0 : 1, `skip resolving ${answer}`);
+    }
+});
+
+test('an async skip that rejects fails the call, as one that throws does', async () => {
+    const failure = new Error('session store down');
+    for (const [how, skip] of [
+        ['throws', () => {
+            throw failure;
+        }],
+        ['rejects', async () => {
+            throw failure;
+        }],
+    ]) {
+        const stub = recording(PAID);
+        const core = createCore({ client: stub.client, skip: skip }, defaultIpSelector);
+        await assert.rejects(core.evaluate(req()), (err) => err === failure, how);
+        assert.deepEqual(stub.asked, [], how);
+    }
+});
+
 test('fails open on a lookup error, and closed only when asked', async () => {
     const failing = new InternetData({
         retries: 0,

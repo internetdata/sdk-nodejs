@@ -138,7 +138,7 @@ export interface MiddlewareOptions<Req> {
      * sent an agent and the answer carries no verdict. Default `warn`.
      */
     onMissingField?: MissingFieldAction;
-    /** Skip classification for this request entirely. */
+    /** Skip classification for this request entirely. From plain JavaScript, an `async` one is awaited. */
     skip?: (request: Req) => boolean;
     /**
      * Where warnings go. Defaults to `console.warn`. One that throws, or whose promise rejects, has its line
@@ -234,7 +234,9 @@ export function createCore<Req>(
 
     return {
         evaluate: async (request: Req): Promise<Lookup | undefined> => {
-            if (options.skip?.(request) === true) {
+            // Awaited, since an `async` one answers a promise, which is never `true` and whose rejection
+            // nobody would handle.
+            if (await options.skip?.(request) === true) {
                 return undefined;
             }
             const answered = selector(request)?.trim();
