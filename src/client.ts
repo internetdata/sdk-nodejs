@@ -386,7 +386,9 @@ export class InternetData {
      * whether it is a disposable email domain among them.
      *
      * Sent as given and not cached. The API refuses a name it cannot read as
-     * `bad_request`. A capped answer raises as `lookup`'s does, with a `DomainResult`.
+     * `bad_request`. Text that would ask another path than a domain's (empty, `.`, `..`
+     * or holding a `/`, as a URL does) is refused as `bad_request` before it is sent. A
+     * capped answer raises as `lookup`'s does, with a `DomainResult`.
      */
     async lookupDomain(domain: string, options: CallOptions = {}): Promise<DomainResult> {
         checkDomain(domain);
@@ -659,6 +661,11 @@ function checkDomain(domain: unknown): void {
         throw new InternetDataError('bad_request', 'domain must be a string');
     }
     checkWellFormed('domain', domain);
+    // The name goes into the path, where `..` steps up to `/`, `.` and nothing leave `/domain/`, and a
+    // server can read `%2F` as a `/`. The message holds none of the text, which a visitor may have written.
+    if (domain === '' || domain === '.' || domain === '..' || domain.includes('/')) {
+        throw new InternetDataError('bad_request', 'not a domain name: pass the name alone, such as example.com');
+    }
 }
 
 /**

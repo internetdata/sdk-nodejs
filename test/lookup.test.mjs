@@ -305,9 +305,9 @@ test('lookupAsn and lookupDomain send what they are given, escaped into the path
     const domain = countingFetch(DOMAIN);
     const named = new InternetData({ fetch: domain.fetch });
     assert.equal((await named.lookupDomain('example.com')).isRegistered, true);
-    await named.lookupDomain('Bücher.example/x?y#z');
+    await named.lookupDomain('Bücher.example?y#z');
     assert.deepEqual(domain.state.urls.map((u) => u.pathname), [
-        '/domain/example.com', '/domain/B%C3%BCcher.example%2Fx%3Fy%23z',
+        '/domain/example.com', '/domain/B%C3%BCcher.example%3Fy%23z',
     ]);
     assert.equal(domain.state.urls[1].search, '', 'the domain leaked into the query');
 });

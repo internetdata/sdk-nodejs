@@ -752,6 +752,23 @@ test('an address, AS number or domain of the wrong type is refused before any re
     assert.deepEqual([...batch.keys()], ['10.0.0.1']);
 });
 
+// The name goes into the path, so `..` asked `/`, `.` and the empty string asked `/domain/`, and a `/` asked
+// whatever a server that decodes `%2F` makes of it.
+test('text that would ask another path than a domain\'s is refused before any request', async () => {
+    const c = clientFor({ status: 400, body: { error: 'not a valid domain' } });
+    const refused = { kind: 'bad_request', message: 'not a domain name: pass the name alone, such as example.com' };
+    for (const domain of ['', '.', '..', '/', 'example.com/', 'a/b', '../me', 'https://example.com']) {
+        await assert.rejects(c.client.lookupDomain(domain), refused, JSON.stringify(domain));
+    }
+    assert.deepEqual(c.calls, []);
+    // Every other name still reaches the API, which judges it.
+    const sent = ['example.com', 'example.com.', '_dmarc.example.com', 'b\u00fccher.de', 'xn--bcher-kva.de', '...'];
+    for (const domain of sent) {
+        await assert.rejects(c.client.lookupDomain(domain), { message: 'not a valid domain' }, domain);
+    }
+    assert.deepEqual(c.calls.map((call) => decodeURIComponent(call.url.pathname)), sent.map((d) => `/domain/${d}`));
+});
+
 // A lone surrogate has no percent-encoding, so through 3.6.1 `lookupAsn` and `lookupDomain` failed as a
 // network error after two retries with nothing sent, and a batch sent one on.
 test('an address, AS number or domain holding a lone surrogate is refused before any request', async () => {
