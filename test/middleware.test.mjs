@@ -464,6 +464,111 @@ test('an IPv4-mapped visitor is looked up and blocked as the IPv4 address it car
     assert.deepEqual(warnings, []);
 });
 
+// A client that records the address and the agent of each request it sends.
+function recording(body) {
+    const asked = [];
+    const agents = [];
+    const client = new InternetData({
+        cache: false,
+        fetch: async (input) => {
+            const url = new URL(typeof input === 'string' ? input : input.url);
+            asked.push(decodeURIComponent(url.pathname.slice(1)));
+            agents.push(url.searchParams.get('user_agent'));
+            return new Response(JSON.stringify(body), {
+                status: 200, headers: { 'content-type': 'application/json' },
+            });
+        },
+    });
+    return { client: client, asked: asked, agents: agents };
+}
+
+// Some proxies write a visitor's address with its port. Read as it stood that is no address, so its lookup
+// failed as a bad_request that nothing logs, and a request the condition should have refused went through.
+const PORTS = data.middleware.forwardedPort;
+
+for (const c of PORTS.cases) {
+    test(`an address a proxy wrote with its port: ${c.name}`, async () => {
+        for (const [how, ipSelector, request] of [
+            ['headerIpSelector', headerIpSelector('x-real-ip'), req({ 'x-real-ip': c.address })],
+            ['xffIpSelector', xffIpSelector(), req({ 'x-forwarded-for': c.address })],
+            ['the framework\'s accessor', undefined, req({}, c.address)],
+            ['a selector of the caller\'s own', (r) => r.own, { ...req(), own: c.address }],
+        ]) {
+            const stub = recording({ ...PAID, is_vpn: true });
+            const core = createCore(
+                { client: stub.client, blockCondition: toIdiom(PORTS.condition), ipSelector: ipSelector },
+                defaultIpSelector,
+            );
+            const out = await core.evaluate(request);
+            assert.equal(out.blocked, PORTS.expect.blocked, how);
+            assert.equal(stub.asked.length, PORTS.expect.requests, how);
+            assert.deepEqual(stub.asked, [c.asked], how);
+            assert.equal(out.ip, c.asked, how);
+        }
+    });
+}
+
+test('a private address written with its port is judged as that address', async () => {
+    const stub = recording({ ...PAID, is_vpn: true });
+    const warnings = [];
+    const core = createCore(
+        { client: stub.client, blockCondition: toIdiom(PORTS.condition), onWarn: (m) => warnings.push(m) },
+        headerIpSelector('x-real-ip'),
+    );
+    const out = await core.evaluate(req({ 'x-real-ip': PORTS.private.address }));
+    assert.equal(stub.asked.length, PORTS.private.requests);
+    assert.equal(warnings.length, PORTS.private.warnings);
+    assert.ok(warnings[0].includes(`as ${PORTS.private.names}, which is not a public address`), warnings[0]);
+    assert.equal(out.ip, PORTS.private.names);
+    assert.equal(out.result.isBogon, true);
+    // A zone stays with its address, and only the brackets and the port go.
+    assert.equal((await core.evaluate(req({ 'x-real-ip': '[fe80::1%eth0]:443' }))).ip, 'fe80::1%eth0');
+});
+
+test('text that is no address and port is read as it stands', async () => {
+    const stub = recording(PAID);
+    const core = createCore({ client: stub.client }, defaultIpSelector);
+    for (const text of [
+        '45.83.91.1:', '45.83.91.1:123456', '45.83.91.1:44a', '45.83.91.1:\uff14\uff14\uff13', '45.83.91.1:443:443',
+        '45.83.91:443', '[45.83.91.1]:443', '[2001:4860:4860::8888]:', '[2001:4860:4860::8888]443',
+        '[2001:4860:4860::8888]:123456', '2001:4860:4860::8888]:443', '[[2001:4860:4860::8888]]:443',
+        '[example.com]:443', 'example.com:443', '[]:443', `[2001:4860:4860::8888%${'z'.repeat(200)}]:443`,
+    ]) {
+        const out = await core.evaluate(req({}, text));
+        assert.equal(out.ip, text);
+        assert.equal(out.error?.kind, 'bad_request', text);
+    }
+    assert.deepEqual(stub.asked, []);
+    // Only a middleware reads a port: the client's own calls take an address alone.
+    await assert.rejects(stub.client.lookup('45.83.91.1:51234'), { kind: 'bad_request' });
+    assert.equal(stub.client.isBogon('10.0.0.5:443'), false);
+});
+
+test('a visitor writing megabytes costs no more than reading them', async () => {
+    const stub = recording(PAID);
+    const core = createCore({ client: stub.client }, defaultIpSelector);
+    const started = Date.now();
+    for (const text of ['['.repeat(4e6), `[${':'.repeat(4e6)}]:443`, `1.1.1.1:${'1'.repeat(4e6)}`, '1.'.repeat(4e6)]) {
+        assert.equal((await core.evaluate(req({}, text))).error.kind, 'bad_request');
+    }
+    assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
+
+// Under allowBots an address is remembered with its crawler agents. With a port read as part of it, each
+// connection of one visitor would be another address.
+test('one address written with another port each time has one bound on its crawler agents', async () => {
+    const stub = recording({ ...PAID, bot: {} });
+    const core = createCore(
+        { client: stub.client, allowBots: true, onMissingField: 'ignore' },
+        headerIpSelector('x-real-ip'), userAgentSelector,
+    );
+    const agents = [1, 2, 3, 4, 5].map((i) => `examplebot/${i}`);
+    for (const [i, agent] of agents.entries()) {
+        await core.evaluate(req({ 'x-real-ip': `45.83.91.1:${51000 + i}`, 'user-agent': agent }));
+    }
+    assert.deepEqual(stub.agents, [...agents.slice(0, 4), null]);
+});
+
 test('a missing member is warned about once, or thrown on request', async () => {
     const free = clientServing(FREE);
     const warnings = [];
