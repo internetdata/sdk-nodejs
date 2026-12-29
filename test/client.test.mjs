@@ -739,6 +739,9 @@ test('a base URL whose password cuts the host short is refused, and nothing is s
         'https://alice:123\\456@api.internetdata.io', 'https:alice:123/456@api.internetdata.io',
         'https://alice/456@api.internetdata.io', 'https://alice:1/a@b@api.internetdata.io',
         'https://alice:123/456@proxy', 'https://alice:123/456@localhost:8080', 'https://alice:123/456@[::1]',
+        // A user name with a `.`, a password with two slashes, and a line separator.
+        'https://alice.b:123/456@proxy', 'https://alice:12/3/@proxy', 'https://alice:1/2/@localhost/v1',
+        'https://alice:123/4\u20285@api.internetdata.io',
     ];
     for (const baseUrl of refused) {
         for (const build of [
@@ -758,7 +761,8 @@ test('a base URL whose password cuts the host short is refused, and nothing is s
     // A literal `@` in a path stays where it names no host.
     for (const baseUrl of [
         ...data.baseUrlLogin.accepted,
-        'http://127.0.0.1:8080/v1/@edge', 'http://proxy/v1/@edge', 'http://[::1]:8080/a@b', 'http://localhost:8080/a@b',
+        'http://127.0.0.1:8080/v1/@edge', 'https://proxy.example.test/v1/@edge', 'http://[::1]:8080/a@b',
+        'http://localhost:8080/a@b',
     ]) {
         assert.doesNotThrow(() => new InternetData({ baseUrl: baseUrl, apiKey: KEY, fetch: fetch }), baseUrl);
     }

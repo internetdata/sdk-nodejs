@@ -44,9 +44,9 @@ export function unwrap<T>(res: Res): T {
 // slash there, and drops tabs, newlines and leading blanks wherever they are.
 const LOGIN = /^([a-z][a-z0-9+.-]*:[/\\]*|[/\\]{2,})[^/\\?#]*@/i;
 
-// Any `@` in a URL naming a host. A password holding an unescaped `/`, `?` or `#` ends the host early, so
-// LOGIN misses its `@`, and the URL parser refuses the whole.
-const AT = /^([a-z][a-z0-9+.-]*:|[/\\]{2}).*@/i;
+// Any `@` in a URL naming a host, past a line or paragraph separator too. A password holding an unescaped `/`,
+// `?` or `#` ends the host early, so LOGIN misses its `@`, and the URL parser refuses the whole, or takes it.
+const AT = /^([a-z][a-z0-9+.-]*:|[/\\]{2}).*@/is;
 
 function parsedText(url: string): string {
     return url.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
@@ -55,11 +55,14 @@ function parsedText(url: string): string {
 // The host, and what follows it, of a URL naming one. The URL parser reads `\` as `/`.
 const HOST_AND_REST = /^(?:[a-z][a-z0-9+.-]*:[/\\]*|[/\\]{2,})([^/\\?#]*)(.*)$/is;
 
+// A host no user is named as: an IP address or `localhost`.
+const ADDRESS_HOST = /^(?:\[|(?:localhost|(?:\d{1,3}\.){3}\d{1,3})(?::|$))/i;
+
 /**
  * Whether a password holding a raw `/`, `?` or `#` ended the host early. `https://alice:123/456@host` parses
- * as the host `alice`, port 123, and the key would go there, its `@` left past the host. A literal `@` in a
- * path is taken only before text with no `.` or `:`, as a real host's name would have, and then only in a
- * later segment, or after a host that is no single word, as a user name is.
+ * as the host `alice`, port 123, and the key would go there, its `@` left past the host. An `@` past the host
+ * is taken only as a literal one: before text with no `.` or `:`, as a real host's name would have, and either
+ * past an address or `localhost`, or opening a later path segment past a host with a `.`.
  */
 function hostCutShort(url: string): boolean {
     const found = HOST_AND_REST.exec(url);
@@ -67,9 +70,10 @@ function hostCutShort(url: string): boolean {
         return false;
     }
     const [, authority, rest] = found;
-    const singleWord = !/^\[|\.|^localhost(?::|$)/i.test(authority.slice(authority.lastIndexOf('@') + 1));
+    const host = authority.slice(authority.lastIndexOf('@') + 1);
+    const address = ADDRESS_HOST.test(host);
     return [...rest.matchAll(/@([^/\\?#]*)/g)].some((at) => /[.:]/.test(at[1])
-        || (singleWord && !/^[/\\][^?#]*[/\\]$/.test(rest.slice(0, at.index))));
+        || !(address || (host.includes('.') && /^[/\\][^?#]*[/\\]$/.test(rest.slice(0, at.index)))));
 }
 
 /**
