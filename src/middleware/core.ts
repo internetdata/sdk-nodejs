@@ -235,8 +235,9 @@ export function createCore<Req>(
     return {
         evaluate: async (request: Req): Promise<Lookup | undefined> => {
             // Awaited, since an `async` one answers a promise, which is never `true` and whose rejection
-            // nobody would handle.
-            if (await options.skip?.(request) === true) {
+            // nobody would handle. The type says boolean; plain JavaScript can answer anything.
+            const claimed: unknown = options.skip?.(request);
+            if (await claimed === true) {
                 return undefined;
             }
             const answered = selector(request)?.trim();
