@@ -726,6 +726,44 @@ test('an octet with a leading zero is no address', async () => {
     }
 });
 
+// A password holding a raw `/`, `?` or `#` ends the host early. Where what comes before is a number or nothing,
+// the URL parses, and the key went to a host named as the user is.
+test('a base URL whose password cuts the host short is refused, and nothing is sent', () => {
+    let sent = 0;
+    const fetch = async () => {
+        sent++;
+        return new Response('{}');
+    };
+    const refused = [
+        ...data.baseUrlLogin.refused,
+        'https://alice:123\\456@api.internetdata.io', 'https:alice:123/456@api.internetdata.io',
+        'https://alice/456@api.internetdata.io', 'https://alice:1/a@b@api.internetdata.io',
+        'https://alice:123/456@proxy', 'https://alice:123/456@localhost:8080', 'https://alice:123/456@[::1]',
+    ];
+    for (const baseUrl of refused) {
+        for (const build of [
+            () => new InternetData({ baseUrl: baseUrl, apiKey: KEY, fetch: fetch }),
+            () => new InternetData({ baseUrl: baseUrl, fetch: fetch }),
+            () => createCore({ baseUrl: baseUrl, apiKey: KEY }, () => '8.8.8.8'),
+        ]) {
+            assert.throws(build, (err) => {
+                assert.ok(err instanceof InternetDataError, `${baseUrl}: ${err}`);
+                assert.equal(err.kind, 'bad_request', baseUrl);
+                assert.doesNotMatch(`${err.message} ${err.cause ?? ''}`, /alice|123|456|internetdata|localhost|proxy|\[::1/, baseUrl);
+                return true;
+            }, baseUrl);
+        }
+    }
+    assert.equal(sent, 0);
+    // A literal `@` in a path stays where it names no host.
+    for (const baseUrl of [
+        ...data.baseUrlLogin.accepted,
+        'http://127.0.0.1:8080/v1/@edge', 'http://proxy/v1/@edge', 'http://[::1]:8080/a@b', 'http://localhost:8080/a@b',
+    ]) {
+        assert.doesNotThrow(() => new InternetData({ baseUrl: baseUrl, apiKey: KEY, fetch: fetch }), baseUrl);
+    }
+});
+
 // Through 3.6.1 `isBogon(null)` and a batch holding one threw a bare TypeError, as `lookup` did an object
 // with no prototype; a batch given one string looked up each of its characters, and one given none
 // answered nothing; and `lookupAsn` and `lookupDomain` sent `null` or the path's own placeholder.

@@ -126,7 +126,9 @@ export interface Options {
      * this names: `api.` dropped, and `api-<env>.` read as `<env>.`. A user and
      * password in it are refused where `fetch` cannot send them, as on Node.js
      * and in a browser, and are left out of `oauth.authorizationUrl` elsewhere.
-     * With an `apiKey`, an API request sends the key alone, not the login.
+     * With an `apiKey`, an API request sends the key alone, not the login. An `@`
+     * past the host, where a password with a raw `/`, `?` or `#` leaves one, is
+     * refused everywhere.
      */
     baseUrl?: string;
     /** Pass `false` to disable caching. */

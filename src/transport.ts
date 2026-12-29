@@ -52,19 +52,44 @@ function parsedText(url: string): string {
     return url.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
 }
 
+// The host, and what follows it, of a URL naming one. The URL parser reads `\` as `/`.
+const HOST_AND_REST = /^(?:[a-z][a-z0-9+.-]*:[/\\]*|[/\\]{2,})([^/\\?#]*)(.*)$/is;
+
+/**
+ * Whether a password holding a raw `/`, `?` or `#` ended the host early. `https://alice:123/456@host` parses
+ * as the host `alice`, port 123, and the key would go there, its `@` left past the host. A literal `@` in a
+ * path is taken only before text with no `.` or `:`, as a real host's name would have, and then only in a
+ * later segment, or after a host that is no single word, as a user name is.
+ */
+function hostCutShort(url: string): boolean {
+    const found = HOST_AND_REST.exec(url);
+    if (found === null) {
+        return false;
+    }
+    const [, authority, rest] = found;
+    const singleWord = !/^\[|\.|^localhost(?::|$)/i.test(authority.slice(authority.lastIndexOf('@') + 1));
+    return [...rest.matchAll(/@([^/\\?#]*)/g)].some((at) => /[.:]/.test(at[1])
+        || (singleWord && !/^[/\\][^?#]*[/\\]$/.test(rest.slice(0, at.index))));
+}
+
 /**
  * The base URL as given, or refused where it holds a login this runtime cannot send: the `Request` of
  * Node.js and of a browser takes no URL with one, so every call would fail. Deno's sends it as basic auth,
- * and there it stays. The message never repeats it.
+ * and there it stays. One whose password cut its host short is refused everywhere. No message repeats it.
  */
 export function checkBaseUrl(baseUrl: string): string {
-    if (AT.test(parsedText(baseUrl))) {
+    const text = parsedText(baseUrl);
+    if (AT.test(text)) {
         try {
             new Request(baseUrl);
         } catch {
             throw new InternetDataError(
                 'bad_request', 'baseUrl must not hold a user or password, which fetch cannot send',
             );
+        }
+        if (hostCutShort(text)) {
+            throw new InternetDataError('bad_request', 'baseUrl must not hold an @ past its host, where a password '
+                + 'with a /, ? or # leaves one: write an @ in a path as %40');
         }
     }
     return baseUrl;
