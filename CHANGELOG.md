@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.10.1 - 2026-12-29
+
+### Fixes
+
+- Middleware: recognize three more crawlers ([`9cf7fde`](https://github.com/internetdata/sdk-nodejs/commit/9cf7fde154ed19c77ebc2b9c3ee8b2adeac9899a))
+- Middleware: look up a visitor's address written with its port ([`7f19aba`](https://github.com/internetdata/sdk-nodejs/commit/7f19aba7a4b5d82a7332b833d2dc43eafaaa5b4a))
+- Middleware: await an async skip ([`c1f725f`](https://github.com/internetdata/sdk-nodejs/commit/c1f725f7313cce946f1597cb03112f726c238fa1))
+- Refuse domain text that would ask another path ([`ca3b3bf`](https://github.com/internetdata/sdk-nodejs/commit/ca3b3bf9598c1f20f6c4a9984687eafcdbea9d61))
+- Refuse a base URL whose password would send the key elsewhere ([`ec9ddcd`](https://github.com/internetdata/sdk-nodejs/commit/ec9ddcd40b2bb187949c7d263505271247719243))
+- Refuse more base URLs whose password cut the host short ([`9221655`](https://github.com/internetdata/sdk-nodejs/commit/9221655d536b0dc60597675337eddcd74f06d390))
+
 ## 3.10.0 - 2026-12-28
 
 ### Features
