@@ -411,7 +411,7 @@ if (test.ok) {
 }
 ```
 
-Store `signingSecret`: your endpoint verifies each event with it. `console.log` and `util.inspect` show it, and a new API key's `key`, as `[redacted]`, while the member and `JSON.stringify` hold the value.
+Store `signingSecret`: your endpoint verifies each event with it. `console.log`, `console.dir` and `util.inspect` of the answer don't show it, nor a new API key's `key`, while the member, `JSON.stringify` and a copy such as `{ ...answer }` hold the value.
 
 Read the last week of usage:
 
@@ -423,7 +423,7 @@ for (const series of usage.series) {
 }
 ```
 
-Members are the API's in camelCase, while `config`, `secret` and `setup` keep their own keys. Only the calls that read are retried. A refusal's `message` is its result code, and where the API names the fields it refused they are in `err.errors`, one `field:CODE` each, such as `url:BAD_URL`, and in the error's text: `InternetDataError: INVALID (url:BAD_URL)`. A `LIMIT_REACHED` carries `err.limit`. A `TOO_SOON` is `rate_limited` with the wait in `err.retryAfterSeconds`, which can be long, so it is left to you rather than waited out.
+Members are the API's in camelCase, while `config`, `secret` and `setup` keep their own keys. Only the calls that read are retried. `retryable` on the error of any other says the failure was transient, not that it is safe to send again: one whose answer was lost may have taken effect, so check before you repeat it. A refusal's `message` is its result code, and where the API names the fields it refused they are in `err.errors`, one `field:CODE` each, such as `url:BAD_URL`, and in the error's text: `InternetDataError: INVALID (url:BAD_URL)`. A `LIMIT_REACHED` carries `err.limit`. A `TOO_SOON` is `rate_limited` with the wait in `err.retryAfterSeconds`, which can be long, so it is left to you rather than waited out.
 
 ## Other Libraries
 

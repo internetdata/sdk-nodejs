@@ -75,7 +75,10 @@ export class InternetDataError<R = unknown> extends Error {
         return this.errors === undefined || this.errors.length === 0 ? text : `${text} (${this.errors.join(', ')})`;
     }
 
-    /** Whether retrying this exact request could succeed. */
+    /**
+     * Whether retrying this exact request could succeed. It says nothing of what a request that changes
+     * something already did: one whose answer was lost may have taken effect.
+     */
     get retryable(): boolean {
         return this.kind === 'rate_limited' || this.kind === 'server_error' || this.kind === 'network';
     }

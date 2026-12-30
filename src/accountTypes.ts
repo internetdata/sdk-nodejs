@@ -129,7 +129,7 @@ export interface DeliveryDestinationResult {
     destination: DeliveryDestination;
     /** What to configure on your side, its members depending on the kind, as served. */
     setup: Record<string, unknown>;
-    /** A webhook's signing secret, when this call made one. Printing the answer hides it. */
+    /** A webhook's signing secret, when this call made one. Printing this answer hides it; a copy of it does not. */
     signingSecret?: string;
 }
 
@@ -291,7 +291,7 @@ export interface ApiKeyCreateRequest {
     expires?: Date | string | null;
 }
 
-/** A new or rotated key. `key` is the secret, served here once; printing the answer hides it. */
+/** A new or rotated key. `key` is the secret, served here once. Printing this answer hides it; a copy does not. */
 export interface CreatedApiKey {
     rc: string;
     id: string;

@@ -80,7 +80,8 @@ export class DeliveryApi extends AccountCalls {
         id: string, request: DeliveryUpdateRequest, options: AccountOptions = {},
     ): Promise<DeliveryDestinationResult> {
         const path = { id: pathId('id', id) };
-        const body = { ...createBody(request), kind: undefined, reset_host_key: request.resetHostKey };
+        // The API takes `true` alone, so `false` is left out.
+        const body = { ...createBody(request), kind: undefined, reset_host_key: request.resetHostKey || undefined };
         return hiding(await this.write<DeliveryDestinationResult>(options, DELIVERY_DESTINATION_RESULT,
             (signal) => deliveryUpdateDestination({
                 client: this.client, path: path, body: body as never, signal: signal,
@@ -292,12 +293,21 @@ function answer<T>(res: Res, shape: Shape): T {
     }
 }
 
-// What `console.log` and `util.inspect` show of an answer holding a secret. The member itself, and
-// `JSON.stringify`, keep the value, which a caller has to be able to store.
+// Keeps a secret out of what is printed. `console.log` and `util.inspect` take the hook's `[redacted]`, and
+// `console.dir`, which skips it, shows an accessor as `[Getter/Setter]` without reading it. The member, a copy
+// of the answer and `JSON.stringify` keep the value, which a caller has to be able to store.
 function hiding<T extends object>(served: T, member: keyof T & string): T {
-    if (served[member] === undefined) {
+    let value = served[member];
+    if (value === undefined) {
         return served;
     }
+    Object.defineProperty(served, member, {
+        get: () => value,
+        set: (next: T[typeof member]) => {
+            value = next;
+        },
+        enumerable: true,
+    });
     return Object.defineProperty(served, Symbol.for('nodejs.util.inspect.custom'), {
         value: function (this: T) {
             return { ...this, [member]: '[redacted]' };

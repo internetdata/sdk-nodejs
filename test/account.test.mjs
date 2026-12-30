@@ -329,7 +329,10 @@ test('printing an answer never shows a secret, and the member still holds it', a
             assert.ok(!printed.includes(secret), printed);
         }
         assert.match(inspect(answer), /\[redacted\]/);
+        // `console.dir` skips the hook.
+        assert.ok(!inspect(answer, { customInspect: false, depth: 9 }).includes(secret));
         assert.ok(JSON.stringify(answer).includes(secret));
+        assert.ok(Object.values({ ...answer }).includes(secret));
     }
     assert.deepEqual([created.signingSecret, key.key], ['whsec_A', 'ak_secret']);
     // Nor does an error, of an answer cut short or a transport that failed, hold any of the body or request.
@@ -337,6 +340,14 @@ test('printing an answer never shows a secret, and the member still holds it', a
     for (const reply of [cut, () => { throw new TypeError('fetch failed'); }]) {
         const err = await failure(stub(reply).client.delivery.create({ ...REQUEST, secret: { password: 'ak_secret' } }));
         assert.ok(!inspect(err, { depth: 9 }).includes('ak_secret'), inspect(err));
+    }
+});
+
+test('a reset of the host key is sent only when asked for', async () => {
+    for (const [resetHostKey, sent] of [[true, { name: 'n', reset_host_key: true }], [false, { name: 'n' }]]) {
+        const c = stub(json(RESULT[0]));
+        await c.client.delivery.update(ID, { name: 'n', resetHostKey: resetHostKey });
+        assert.deepEqual(c.sent[0].body, sent);
     }
 });
 
