@@ -277,6 +277,52 @@ test('an async skip that rejects fails the call, as one that throws does', async
     }
 });
 
+// The types say each selector answers a string, but an `async` one from plain JavaScript answers a promise:
+// through 3.10.1 the address one threw on every request, and a rejection of either ended the process.
+test('an async ipSelector and userAgent selector are awaited', async () => {
+    const stub = recording(PAID);
+    const core = createCore({ client: stub.client, allowBots: true, onWarn: () => {} },
+        async () => ` ${PUBLIC_IP} `, async () => 'Googlebot');
+    const out = await core.evaluate(req());
+    assert.deepEqual([out.ip, out.error, stub.asked.length], [PUBLIC_IP, undefined, 1]);
+});
+
+test('an async selector that rejects fails the call, always with an Error', async (t) => {
+    const unhandled = [];
+    const listen = (reason) => unhandled.push(reason);
+    process.on('unhandledRejection', listen);
+    t.after(() => process.off('unhandledRejection', listen));
+    const failure = new Error('session store down');
+    for (const reason of [failure, undefined, 'route']) {
+        const rejects = async () => {
+            throw reason;
+        };
+        for (const [ip, agent] of [[rejects, () => 'Googlebot'], [() => PUBLIC_IP, rejects]]) {
+            const stub = recording(PAID);
+            const core = createCore({ client: stub.client, allowBots: true, onWarn: () => {} }, ip, agent);
+            await assert.rejects(core.evaluate(req()), (err) => (
+                reason === failure ? err === failure : err instanceof Error && err.cause === reason
+            ));
+            assert.equal(stub.asked.length, 0);
+        }
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(unhandled, []);
+});
+
+test('unless a hook answers a promise, the request is read in the caller\'s own turn', async () => {
+    for (const skip of [undefined, () => false]) {
+        let read = false;
+        const core = createCore({ client: recording(PAID).client, skip: skip }, () => {
+            read = true;
+            return PUBLIC_IP;
+        });
+        const pending = core.evaluate(req());
+        assert.equal(read, true, String(skip));
+        await pending;
+    }
+});
+
 test('fails open on a lookup error, and closed only when asked', async () => {
     const failing = new InternetData({
         retries: 0,

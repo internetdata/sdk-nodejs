@@ -234,13 +234,21 @@ export function createCore<Req>(
 
     return {
         evaluate: async (request: Req): Promise<Lookup | undefined> => {
-            // Awaited, since an `async` one answers a promise, which is never `true` and whose rejection
-            // nobody would handle. The type says boolean; plain JavaScript can answer anything.
-            const claimed: unknown = options.skip?.(request);
-            if (await claimed === true) {
+            // An `async` hook answers a promise, which is waited for: unawaited, its rejection would be handled by
+            // nobody and end the process. The types say otherwise; plain JavaScript can answer anything. Nothing
+            // else is waited for, so the request is still read in the caller's own turn, as some servers require.
+            let claimed: unknown = options.skip?.(request);
+            if (isThenable(claimed)) {
+                claimed = await settled(claimed, 'skip');
+            }
+            if (claimed === true) {
                 return undefined;
             }
-            const answered = selector(request)?.trim();
+            let selected: unknown = selector(request);
+            if (isThenable(selected)) {
+                selected = await settled(selected, 'ipSelector');
+            }
+            const answered = (selected as string | undefined)?.trim();
             if (answered === undefined || answered === '') {
                 warn('could not resolve a client address from this request; '
                     + 'pass an ipSelector that knows where yours comes from');
@@ -262,7 +270,11 @@ export function createCore<Req>(
 
             // Only for a public address: no other is sent an agent that could earn a verdict.
             const address = publicAddress(ip);
-            const found = address === undefined ? undefined : agents?.claim(address, userAgent!(request));
+            let raw: unknown = address === undefined || agents === undefined ? undefined : userAgent!(request);
+            if (isThenable(raw)) {
+                raw = await settled(raw, 'userAgent');
+            }
+            const found = address === undefined ? undefined : agents?.claim(address, raw as string | undefined);
             const claim = found === 'cut-off' ? undefined : found;
             const agent = claim?.agent;
             const withheld = found !== undefined && agent === undefined ? { agentWithheld: true } : undefined;
@@ -327,6 +339,19 @@ export function createCore<Req>(
             };
         },
     };
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+    return typeof (value as PromiseLike<unknown> | null | undefined)?.then === 'function';
+}
+
+// A rejection with no Error reaches some frameworks as no error at all, and the visitor would pass unchecked.
+async function settled(pending: PromiseLike<unknown>, hook: string): Promise<unknown> {
+    try {
+        return await pending;
+    } catch (err) {
+        throw err instanceof Error ? err : new Error(`internetdata: ${hook} rejected with no Error`, { cause: err });
+    }
 }
 
 /**
