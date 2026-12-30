@@ -16,6 +16,7 @@ import type {
     Entitlement, ListDatabasesResponses, ListDownloadsResponses,
 } from './generated/types.gen.js';
 
+import { ApiKeysApi, BillingApi, DeliveryApi, UsageApi } from './account.js';
 import { bogonResult, canonical, isAddress, isBogon, unmapped, wireAddress } from './bogon.js';
 import { loadNodeBuiltin } from './builtin.js';
 import { cappedError, errorFromEntry, errorFromResponse, InternetDataError, unlessCapped } from './errors.js';
@@ -118,7 +119,8 @@ export interface Options {
     /**
      * Your API key: create a free one in the console at https://app.internetdata.io.
      * The database calls need a key carrying the `db.download` scope. A batch
-     * needs a key on a paid plan.
+     * needs a key on a paid plan. `delivery` needs `delivery.manage`, `usage` needs
+     * `usage.read` (`alerts.manage` to change an alert) and `apiKeys` needs `apikeys.create`.
      */
     apiKey?: string;
     /**
@@ -219,6 +221,18 @@ export class InternetData {
      */
     readonly oauth: OauthApi;
 
+    /** Database delivery: webhooks and storage that each new build is sent to. */
+    readonly delivery: DeliveryApi;
+
+    /** The organization's requests, and the usage alerts. */
+    readonly usage: UsageApi;
+
+    /** API keys made by a key, and this key's own rotation and end. */
+    readonly apiKeys: ApiKeysApi;
+
+    /** The plans on sale, and the one the organization is on. */
+    readonly billing: BillingApi;
+
     constructor(options: Options = {}) {
         // Resolved once, because the download path calls object storage
         // directly rather than through the generated client and has to reach
@@ -257,6 +271,10 @@ export class InternetData {
         this.retries = checkRetries(options.retries) ?? 2;
         this.timeoutMs = checkTimeout(options.timeoutMs) ?? DEFAULT_TIMEOUT_MS;
         this.database = new DatabaseApi(this.client, this.retries, this.timeoutMs, fetchImpl);
+        this.delivery = new DeliveryApi(this.client, this.retries, this.timeoutMs);
+        this.usage = new UsageApi(this.client, this.retries, this.timeoutMs);
+        this.apiKeys = new ApiKeysApi(this.client, this.retries, this.timeoutMs);
+        this.billing = new BillingApi(this.client, this.retries, this.timeoutMs);
         // The authorization server is the apex, not the API host, and its
         // requests carry no credential at all.
         const authServer = portable(createConfig({ baseUrl: apexOf(baseUrl), fetch: fetchImpl }));
@@ -1101,7 +1119,10 @@ function bearerOnly(apiKey: string): (auth: { scheme?: string }) => string | und
 function portable(config: Parameters<typeof createClient>[0]): Client {
     const generated = createClient(config);
     const without = (send: Client['get']) => ((options) => send({ ...options, client: undefined } as typeof options)) as Client['get'];
-    return { ...generated, get: without(generated.get), post: without(generated.post) };
+    return {
+        ...generated, get: without(generated.get), post: without(generated.post), put: without(generated.put),
+        delete: without(generated.delete),
+    };
 }
 
 /**

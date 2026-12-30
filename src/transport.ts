@@ -1,6 +1,6 @@
 import pRetry from 'p-retry';
 
-import { errorFromResponse, InternetDataError, messageFromBody } from './errors.js';
+import { errorFromResponse, InternetDataError, mayResend, messageFromBody } from './errors.js';
 
 // The generated client puts a non-2xx body on `error` rather than `data`, and
 // types `response` as optional because a transport failure produces neither.
@@ -195,11 +195,11 @@ export async function withRetry<T>(retries: number, fn: () => Promise<T>): Promi
     try {
         return await pRetry(fn, {
             retries: retries,
-            shouldRetry: ({ error }) => !(error instanceof InternetDataError) || error.retryable,
+            shouldRetry: ({ error }) => !(error instanceof InternetDataError) || mayResend(error),
             // p-retry runs this hook before it checks retriesLeft, so the last attempt
             // waited out its Retry-After and only then failed (2.5.0, measured 2026-10-09).
             onFailedAttempt: async ({ error, retriesLeft }) => {
-                if (retriesLeft <= 0) {
+                if (retriesLeft <= 0 || (error instanceof InternetDataError && !mayResend(error))) {
                     return;
                 }
                 const seconds = error instanceof InternetDataError ? error.retryAfterSeconds : undefined;

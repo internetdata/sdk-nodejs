@@ -383,6 +383,48 @@ result.company?.name             // undefined on the basics
 'company' in result.raw          // false when the API sent none
 ```
 
+## Your account, by API key
+
+The same client reaches your organization's account. Each call needs a key carrying the right it names, which you pick in the console when you make the key.
+
+| Accessor | What it does | The key needs |
+| --- | --- | --- |
+| `client.delivery` | Webhooks told of each new database build, and storage each build is written to: list, create, change, test, activate, pause, resume, deliver now, history, webhook events and their secret | `delivery.manage` (Manage database delivery) |
+| `client.usage` | Requests over time, the most frequent values, and the usage alerts | `usage.read` (See usage); `alerts.manage` (Manage usage alerts) to change an alert |
+| `client.apiKeys` | Make a key no wider than the one asking, and rotate or revoke the asking key itself | `apikeys.create` (Make narrower keys) |
+| `client.billing` | The plans on sale and the one you are on | any active key |
+
+A key made by `apiKeys.create` can't be given `delivery.manage`, `usage.read`, `alerts.manage` or `apikeys.create`, and it is accepted within about 30 seconds.
+
+Set up a webhook, try it, then turn it on:
+
+```js
+const { destination, signingSecret } = await client.delivery.create({
+    kind: 'webhook',
+    name: 'Builds',
+    config: { url: 'https://example.com/hooks/internetdata' },
+    files: [{ datasetId: 'vpn_ip_v1', format: 'mmdb' }],
+});
+const test = await client.delivery.test(destination.id);
+if (test.ok) {
+    await client.delivery.activate(destination.id);
+}
+```
+
+Store `signingSecret`: your endpoint verifies each event with it. `console.log` and `util.inspect` show it, and a new API key's `key`, as `[redacted]`, while the member and `JSON.stringify` hold the value.
+
+Read the last week of usage:
+
+```js
+const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+const usage = await client.usage.series({ since: since, by: 'status' });
+for (const series of usage.series) {
+    console.log(series.label, series.total);
+}
+```
+
+Members are the API's in camelCase, while `config`, `secret` and `setup` keep their own keys. Only the calls that read are retried. A refusal's `message` is its result code, and where the API names the fields it refused they are in `err.errors`, one `field:CODE` each, such as `url:BAD_URL`, and in the error's text: `InternetDataError: INVALID (url:BAD_URL)`. A `LIMIT_REACHED` carries `err.limit`. A `TOO_SOON` is `rate_limited` with the wait in `err.retryAfterSeconds`, which can be long, so it is left to you rather than waited out.
+
 ## Other Libraries
 
 There are official InternetData client libraries available for many languages including PHP, Python, Go, Java, and Ruby. See our GitHub at https://github.com/internetdata for more.

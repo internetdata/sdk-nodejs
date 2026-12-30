@@ -43,14 +43,36 @@ export class InternetDataError<R = unknown> extends Error {
      * `quota_exceeded`, `status` 200). Absent on every other error.
      */
     readonly result?: R;
+    /**
+     * What an account call refused, one `field:CODE` each, such as `url:BAD_URL`: with `INVALID`, and with a
+     * 403 `EXCEEDS_KEY`. Absent on every other error.
+     */
+    declare readonly errors?: string[];
+    /** The organization's limit, with the `LIMIT_REACHED` of an account call. */
+    declare readonly limit?: number;
 
-    constructor(kind: ErrorKind, message: string, status?: number, retryAfterSeconds?: number, result?: R) {
+    constructor(
+        kind: ErrorKind, message: string, status?: number, retryAfterSeconds?: number, result?: R,
+        errors?: string[], limit?: number,
+    ) {
         super(message);
         this.name = 'InternetDataError';
         this.kind = kind;
         this.status = status;
         this.retryAfterSeconds = retryAfterSeconds;
         this.result = result;
+        if (errors !== undefined) {
+            this.errors = errors;
+        }
+        if (limit !== undefined) {
+            this.limit = limit;
+        }
+    }
+
+    /** As `Error`'s, with what was refused after the message: `InternetDataError: INVALID (url:BAD_URL)`. */
+    override toString(): string {
+        const text = super.toString();
+        return this.errors === undefined || this.errors.length === 0 ? text : `${text} (${this.errors.join(', ')})`;
     }
 
     /** Whether retrying this exact request could succeed. */
@@ -182,6 +204,45 @@ export function errorFromResponse(
         return new InternetDataError('bad_request', text, status);
     }
     return new InternetDataError('server_error', text, status);
+}
+
+// A wait the API asks for that can run to an hour, so the caller decides what to do with it.
+const WAITED_BY_THE_CALLER = new WeakSet<InternetDataError>();
+
+/** Whether the SDK may send a failed call again by itself. */
+export function mayResend(error: InternetDataError): boolean {
+    return error.retryable && !WAITED_BY_THE_CALLER.has(error);
+}
+
+/**
+ * An account call's refusal: `errorFromResponse`'s, with the body's `errors` and `limit`. A 429 whose `rc` is
+ * `TOO_SOON` is a rate limit with or without `Retry-After`, never a spent quota, and is never waited out here.
+ * A detail of the wrong type is left out.
+ */
+export function accountErrorFromResponse(
+    status: number, headers: { get(name: string): string | null }, body: unknown,
+): InternetDataError {
+    const plain = errorFromResponse(status, headers, messageFromBody(body));
+    const sent = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+    const errors = Array.isArray(sent.errors) && sent.errors.every((e) => typeof e === 'string')
+        ? sent.errors as string[]
+        : undefined;
+    const limit = Number.isInteger(sent.limit) ? sent.limit as number : undefined;
+    const tooSoon = status === 429 && sent.rc === 'TOO_SOON';
+    const error = new InternetDataError(
+        tooSoon ? 'rate_limited' : plain.kind, plain.message, status,
+        tooSoon ? plain.retryAfterSeconds ?? secondsUntil(sent.retry_after) : plain.retryAfterSeconds,
+        undefined, errors, limit,
+    );
+    if (tooSoon) {
+        WAITED_BY_THE_CALLER.add(error);
+    }
+    return error;
+}
+
+function secondsUntil(when: unknown): number | undefined {
+    const at = typeof when === 'string' && /^\d{4}-\d{2}-\d{2}[Tt]/.test(when) ? Date.parse(when) : Number.NaN;
+    return Number.isNaN(at) ? undefined : Math.max(0, Math.ceil((at - Date.now()) / 1000));
 }
 
 /**

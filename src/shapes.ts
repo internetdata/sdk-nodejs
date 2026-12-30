@@ -79,7 +79,7 @@ export const DOWNLOAD_MEMBERS = ['dataset_id', 'format', 'outcome', 'sample', 'o
 // a time with no offset, `+0500` and a date alone where a date-time is due all came
 // back as served (measured 2026-10-28). The test holds these kinds to the spec's
 // `format`, which the lookups' first and last seen days carry from 2.17.0.
-type Kind = 'string' | 'integer' | 'number' | 'boolean' | 'object' | 'array' | 'date' | 'date-time';
+export type Kind = 'string' | 'integer' | 'number' | 'boolean' | 'object' | 'array' | 'date' | 'date-time';
 
 const FLAG: Kind = 'boolean';
 
@@ -271,7 +271,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isKind(value: unknown, kind: Kind): boolean {
+export function isKind(value: unknown, kind: Kind): boolean {
     switch (kind) {
         case 'string': return typeof value === 'string';
         case 'integer': return Number.isInteger(value);

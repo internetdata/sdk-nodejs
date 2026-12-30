@@ -3,6 +3,16 @@ export type {
     BatchOptions, CacheOptions, CallOptions, DownloadDestination, DownloadOptions, DownloadsOptions,
     DownloadUrlOptions, LookupOptions, Options,
 } from './client.js';
+export { ApiKeysApi, BillingApi, DeliveryApi, UsageApi } from './account.js';
+export type {
+    AccountOptions, ApiKeyCreateRequest, BillingOrgPlan, BillingPlan, BillingPlans, BillingPrice,
+    BillingScheduledPlan, CreatedApiKey, DeliverNowOptions, DeliveryAttempt, DeliveryCreateRequest,
+    DeliveryDestination, DeliveryDestinationList, DeliveryDestinationResult, DeliveryFile, DeliveryFileChoice,
+    DeliveryHistory, DeliveryHistoryQuery, DeliveryLimit, DeliveryNowResult, DeliverySetUpBy, DeliveryTestResult,
+    DeliveryTestStep, DeliveryUpdateRequest, DeliveryWebhookAttempt, DeliveryWebhookAttempts, Usage, UsageAlert,
+    UsageAlertCreateRequest, UsageAlertList, UsageAlertUpdateRequest, UsagePoint, UsageQuery, UsageRanking,
+    UsageRankingRow, UsageSeries, UsageTopQuery, WebhookAttemptsQuery,
+} from './accountTypes.js';
 export { OauthApi } from './oauth.js';
 export type {
     OauthOptions, DeviceAuthorizationOptions, PollDeviceTokenOptions, AuthorizationUrlOptions,
