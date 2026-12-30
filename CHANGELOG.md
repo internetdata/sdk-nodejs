@@ -2,6 +2,25 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.2.1 are described by their release commits.
 
+## 3.11.0 - 2026-12-30
+
+### Features
+
+- Add `client.delivery`: webhooks and storage that each new database build is sent to ([`98e0786`](https://github.com/internetdata/sdk-nodejs/commit/98e078630bf80a5ebd777827e4b323fa78ecb039))
+- Add `client.usage`: requests over time, the most frequent values and the usage alerts ([`98e0786`](https://github.com/internetdata/sdk-nodejs/commit/98e078630bf80a5ebd777827e4b323fa78ecb039))
+- Add `client.apiKeys`: make a narrower key, and rotate or revoke the asking key ([`98e0786`](https://github.com/internetdata/sdk-nodejs/commit/98e078630bf80a5ebd777827e4b323fa78ecb039))
+- Add `client.billing`: the plans on sale and the one you are on ([`98e0786`](https://github.com/internetdata/sdk-nodejs/commit/98e078630bf80a5ebd777827e4b323fa78ecb039))
+- Add `errors` and `limit` to `InternetDataError`, and read an account call's `TOO_SOON` as `rate_limited` ([`98e0786`](https://github.com/internetdata/sdk-nodejs/commit/98e078630bf80a5ebd777827e4b323fa78ecb039))
+
+### Fixes
+
+- Refuse every base URL with an @ past its host ([`792fd79`](https://github.com/internetdata/sdk-nodejs/commit/792fd79620b5552010329dfcb61cd926a975dfea))
+- Give each caller a copy of a cached answer ([`264ea75`](https://github.com/internetdata/sdk-nodejs/commit/264ea751ba3490778cdba0859f8bba5834b478b1))
+- Send a lone surrogate in a user agent as U+FFFD ([`21389c7`](https://github.com/internetdata/sdk-nodejs/commit/21389c7739c23e4f6b44af701b2f982916004b3b))
+- Middleware: await an async ipSelector ([`fb19991`](https://github.com/internetdata/sdk-nodejs/commit/fb19991c2d76426d57a345be7a9280fd9565b59a))
+- Refuse text that is no AS number ([`e7121e4`](https://github.com/internetdata/sdk-nodejs/commit/e7121e481cf965c8182a30ea52ff9062974d5cc1))
+- Middleware: recognize more crawlers ([`5c7ca92`](https://github.com/internetdata/sdk-nodejs/commit/5c7ca929850fb80be7f37f4fbe17d89727fb937a))
+
 ## 3.10.1 - 2026-12-29
 
 ### Fixes
