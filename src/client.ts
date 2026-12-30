@@ -299,7 +299,8 @@ export class InternetData {
      *
      * A bogon is answered locally and never reaches the network. Everything
      * else is served, then cached for this instance, on the address and the
-     * `userAgent` sent with it. Calls that miss the cache while a request for
+     * `userAgent` sent with it. Each call gets an answer of its own, so changing
+     * one changes no other. Calls that miss the cache while a request for
      * their address and agent is in flight, a batch's included, await that
      * request rather than sending their own, and take its answer, sent under the
      * options of the call that led it. An IPv4-mapped address
@@ -341,9 +342,9 @@ export class InternetData {
             return unlessCapped(await this.serve(addr, agent, options));
         }
         // Cached as it came, so a capped answer raises on every hit until its minute is out.
-        return unlessCapped((await this.cache.fetch(cacheKey(addr, agent), {
+        return unlessCapped(ownCopy((await this.cache.fetch(cacheKey(addr, agent), {
             context: () => this.serve(addr, agent, options),
-        }))!);
+        }))!));
     }
 
     private async serve(ip: string, agent: string | undefined, options: CallOptions): Promise<Result> {
@@ -556,7 +557,10 @@ export class InternetData {
         // Reinstated in input order, under the addresses as passed: chunks
         // settle in completion order, and a caller iterating the map should see
         // what they passed in. A capped answer, fresh or cached, is that entry's error.
-        return new Map(asked.map((ip, i) => [ip, entryOf(out.get(sent[i]!)!)]));
+        return new Map(asked.map((ip, i) => {
+            const entry = out.get(sent[i]!)!;
+            return [ip, entryOf(entry instanceof InternetDataError ? entry : ownCopy(entry))];
+        }));
     }
 
     // One POST /batch, mapped back onto the addresses it was asked about. A
@@ -796,6 +800,25 @@ function batchChunks(ips: string[], agents: Map<string, string>): string[][] {
         chunks.push(chunk);
     }
     return chunks;
+}
+
+// An answer of the caller's own: a cached one, and one awaited by several callers, is a single object, and
+// an edit to it would reach them all. Parsed JSON, so copied member by member, several times faster than
+// `structuredClone`, with `raw` still sharing its objects with the mapped members.
+function ownCopy<T>(value: T, copied = new Map<object, unknown>()): T {
+    if (typeof value !== 'object' || value === null) {
+        return value;
+    }
+    let copy = copied.get(value) as Record<string, unknown> | undefined;
+    if (copy === undefined) {
+        // A spread keeps a member named `__proto__` as a member.
+        copy = (Array.isArray(value) ? value.slice() : { ...value }) as Record<string, unknown>;
+        copied.set(value, copy);
+        for (const key in copy) {
+            copy[key] = ownCopy(copy[key], copied);
+        }
+    }
+    return copy as T;
 }
 
 // An entry the batch returns: an answer with `capReached` true is its own `quota_exceeded`, as a lookup raises it,

@@ -142,7 +142,7 @@ const client = new InternetData({
 const clientNoCache = new InternetData({ apiKey: process.env.INTERNETDATA_API_KEY, cache: false });
 ```
 
-An answer whose `capReached` is true (none is today) is cached for a minute at most, and each call it answers raises again, from the cache too.
+Each call gets an answer of its own, so changing one changes no other. An answer whose `capReached` is true (none is today) is cached for a minute at most, and each call it answers raises again, from the cache too.
 
 ### Private and reserved addresses
 

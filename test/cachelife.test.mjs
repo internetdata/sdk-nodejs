@@ -157,3 +157,48 @@ test('a null cache TTL or size reads as the default', async () => {
     const left = client.cache.getRemainingTTL('45.83.91.1');
     assert.ok(left <= HOUR && left > HOUR - 1000, `held ${left} ms`);
 });
+
+// The cache, a request several callers await and a batch's two spellings of an address each hold one answer.
+test('each caller gets an answer of its own', async () => {
+    const PAID = data.lookup.find((c) => c.name === 'paid-every-detail').body;
+    const ip = PAID.ip;
+    const served = (capped) => async (input) => {
+        const body = capped ? { ...PAID, cap_reached: true } : PAID;
+        if (new URL(input.url).pathname !== '/batch') {
+            return Response.json(body);
+        }
+        const ips = JSON.parse(await input.text()).ips;
+        return Response.json({ results: Object.fromEntries(ips.map((asked) => [asked, body])), errors: {} });
+    };
+    const spoil = (answer) => {
+        answer.isTor = 'spoiled';
+        answer.location.city = 'spoiled';
+        answer.raw.location.country = 'spoiled';
+        answer.vpn.provider = 'spoiled';
+        answer.web.push('spoiled');
+    };
+    for (const capped of [false, true]) {
+        for (const cache of [undefined, false]) {
+            const client = new InternetData({ fetch: served(capped), cache: cache });
+            const one = () => client.lookup(ip).catch((err) => err.result);
+            const batch = async (ips = [ip]) => [...(await client.lookupBatch(ips)).values()]
+                .map((entry) => (entry instanceof InternetDataError ? entry.result : entry));
+            const fresh = structuredClone(await one());
+            // In flight together, then from the cache, alone and in a batch.
+            for (const round of [
+                () => Promise.all([one(), one(), batch().then(([a]) => a)]),
+                async () => [await one(), (await batch())[0], (await batch())[0]],
+                async () => batch([ip, `::ffff:${ip}`]),
+            ]) {
+                const answers = await round();
+                assert.equal(new Set(answers).size, answers.length, `capped ${capped}, cache ${cache}`);
+                assert.equal(answers[0].location, answers[0].raw.location);
+                answers.forEach((answer, i) => {
+                    assert.deepEqual(answer, fresh, `answer ${i}, capped ${capped}, cache ${cache}`);
+                    spoil(answer);
+                });
+                assert.deepEqual(await one(), fresh, `after, capped ${capped}, cache ${cache}`);
+            }
+        }
+    }
+});
