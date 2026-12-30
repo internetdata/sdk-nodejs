@@ -197,22 +197,24 @@ test('an unreadable verdict is a retried server_error', async () => {
     assert.equal(calls, 2);
 });
 
-// A lone surrogate has no percent-encoding, so through 3.6.1 a lookup failed as a network error after two
-// retries with nothing sent, and a batch sent one on.
-test('a user agent holding a lone surrogate is refused before anything is sent', async () => {
+// A lone surrogate has no percent-encoding: through 3.6.1 a lookup failed as a network error with nothing sent,
+// and through 3.10.1 it was refused.
+test('a lone surrogate in a user agent is sent as U+FFFD', async () => {
     const o = origin();
-    const client = new InternetData({ apiKey: 'k', fetch: o.fetch });
-    const refused = { kind: 'bad_request', message: 'userAgent must be well-formed Unicode, with no lone surrogate' };
+    const client = new InternetData({ apiKey: 'k', fetch: o.fetch, cache: false });
     for (const lone of [0xd800, 0xdfff]) {
         const agent = `Googlebot ${String.fromCharCode(lone)}`;
-        await withoutBackoff(() => assert.rejects(client.lookup('66.249.66.1', { userAgent: agent }), refused));
-        await assert.rejects(client.lookup('10.0.0.1', { userAgent: agent }), refused);
-        await withoutBackoff(() => assert.rejects(client.myIp({ userAgent: agent }), refused));
-        await assert.rejects(client.lookupBatch(['66.249.66.1'], { userAgents: { '66.249.66.1': agent } }), refused);
+        const sent = 'Googlebot \ufffd';
+        o.requests.length = 0;
+        await client.lookup('66.249.66.1', { userAgent: agent });
+        await client.myIp({ userAgent: agent });
+        const batch = await client.lookupBatch(['66.249.66.1'], { userAgents: { '66.249.66.1': agent } });
+        assert.equal(batch.get('66.249.66.1').userAgent.agent, sent);
+        assert.deepEqual(o.requests.map((r) => r.agent ?? r.body?.user_agents['66.249.66.1']), [sent, sent, sent]);
     }
-    assert.equal(o.requests.length, 0);
     // A surrogate pair is one character, sent as it is.
     const paired = `Googlebot ${String.fromCodePoint(0x1f916)}`;
+    o.requests.length = 0;
     await client.lookup('66.249.66.1', { userAgent: paired });
     assert.equal(o.requests[0].agent, paired);
 });

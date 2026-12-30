@@ -170,8 +170,8 @@ export interface LookupOptions extends CallOptions {
      * The `User-Agent` of the client that came from this address. On a paid plan that includes
      * it, the answer's `userAgent` then names the agent it claims
      * to be and whether this address bears that out. The empty string sends none, and a longer
-     * one than the API's 1024 characters is sent whole for the API to cut. One holding a lone
-     * surrogate is refused as `bad_request`.
+     * one than the API's 1024 characters is sent whole for the API to cut. A lone surrogate in
+     * it is sent as U+FFFD.
      */
     userAgent?: string;
 }
@@ -696,9 +696,9 @@ function checkDomain(domain: unknown): void {
 /**
  * The user agent a lookup sends, `undefined` for none: the empty string is none,
  * as the API reads `user_agent=`, and a long one is sent whole for the API to cut.
- * Anything but a string is refused before it can reach the query string, and so is
- * a lone surrogate, which has no percent-encoding: through 3.6.1 one failed the call
- * as a retried network error with nothing sent.
+ * Anything but a string is refused before it can reach the query string. A lone
+ * surrogate, which has no percent-encoding, goes as U+FFFD: the agent is a visitor's
+ * to write, and refusing it would leave their request unchecked.
  */
 function checkUserAgent(userAgent: unknown): string | undefined {
     if (userAgent === undefined || userAgent === null || userAgent === '') {
@@ -707,8 +707,7 @@ function checkUserAgent(userAgent: unknown): string | undefined {
     if (typeof userAgent !== 'string') {
         throw new InternetDataError('bad_request', `userAgent must be a string, got ${typeof userAgent}`);
     }
-    checkWellFormed('userAgent', userAgent);
-    return userAgent;
+    return userAgent.toWellFormed();
 }
 
 // A lone surrogate has no percent-encoding, so a URL holding one failed as a retried network error.
