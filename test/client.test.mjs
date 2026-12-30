@@ -802,6 +802,18 @@ test('an address, AS number or domain of the wrong type is refused before any re
     assert.deepEqual([...batch.keys()], ['10.0.0.1']);
 });
 
+test('text that is no AS number is refused before any request', async () => {
+    const c = clientFor({ status: 400, body: { error: 'not a valid AS number' } });
+    for (const asn of ['..', '.', '', '1/2', '9009/..', 'AS', 'AS 9009', ' 9009', '9009?a', 'example.com', '９００９']) {
+        await assert.rejects(c.client.lookupAsn(asn), { kind: 'bad_request', message: 'asn must be a number' }, asn);
+    }
+    assert.deepEqual(c.calls, []);
+    for (const asn of ['9009', 'AS9009', 'as9009']) {
+        await assert.rejects(c.client.lookupAsn(asn), { message: 'not a valid AS number' });
+    }
+    assert.equal(c.calls.length, 3);
+});
+
 // The name goes into the path, so `..` asked `/`, `.` and the empty string asked `/domain/`, and a `/` asked
 // whatever a server that decodes `%2F` makes of it.
 test('text that would ask another path than a domain\'s is refused before any request', async () => {

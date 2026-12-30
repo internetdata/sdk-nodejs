@@ -663,14 +663,16 @@ function checkAddresses(ips: unknown): string[] {
     return asked as string[];
 }
 
-// A number written as a string is sent as one, for the API to judge, as it always was.
+// A number written as a string is sent as one, with or without the `AS` the API takes too. Any other text is
+// refused: it goes into the path, where `..` asked `/` and `.` asked `/asn/`.
 function checkAsn(asn: unknown): void {
-    if (typeof asn !== 'number' && typeof asn !== 'string' && typeof asn !== 'bigint') {
-        throw new InternetDataError('bad_request', 'asn must be a number');
-    }
     if (typeof asn === 'string') {
         checkWellFormed('asn', asn);
     }
+    if (typeof asn === 'number' || typeof asn === 'bigint' || (typeof asn === 'string' && /^(?:as)?\d+$/i.test(asn))) {
+        return;
+    }
+    throw new InternetDataError('bad_request', 'asn must be a number');
 }
 
 // A database's ID goes into the query, where a lone surrogate has no percent-encoding.
