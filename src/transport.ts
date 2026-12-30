@@ -52,34 +52,15 @@ function parsedText(url: string): string {
     return url.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
 }
 
-// The host, and what follows it, of a URL naming one. The URL parser reads `\` as `/`.
-const HOST_AND_REST = /^(?:[a-z][a-z0-9+.-]*:[/\\]*|[/\\]{2,})([^/\\?#]*)(.*)$/is;
-
-// A host no user is named as: an IP address or `localhost`.
-const ADDRESS_HOST = /^(?:\[|(?:localhost|(?:\d{1,3}\.){3}\d{1,3})(?::|$))/i;
-
-/**
- * Whether a password holding a raw `/`, `?` or `#` ended the host early. `https://alice:123/456@host` parses
- * as the host `alice`, port 123, and the key would go there, its `@` left past the host. An `@` past the host
- * is taken only as a literal one: before text with no `.` or `:`, as a real host's name would have, and either
- * past an address or `localhost`, or opening a later path segment past a host with a `.`.
- */
-function hostCutShort(url: string): boolean {
-    const found = HOST_AND_REST.exec(url);
-    if (found === null) {
-        return false;
-    }
-    const [, authority, rest] = found;
-    const host = authority.slice(authority.lastIndexOf('@') + 1);
-    const address = ADDRESS_HOST.test(host);
-    return [...rest.matchAll(/@([^/\\?#]*)/g)].some((at) => /[.:]/.test(at[1])
-        || !(address || (host.includes('.') && /^[/\\][^?#]*[/\\]$/.test(rest.slice(0, at.index)))));
-}
+// The host of a URL naming one, with what comes before it, as the URL parser ends it: at `/`, `\`, `?` or `#`.
+const AUTHORITY = /^(?:[a-z][a-z0-9+.-]*:[/\\]*|[/\\]{2,})[^/\\?#]*/i;
 
 /**
  * The base URL as given, or refused where it holds a login this runtime cannot send: the `Request` of
  * Node.js and of a browser takes no URL with one, so every call would fail. Deno's sends it as basic auth,
- * and there it stays. One whose password cut its host short is refused everywhere. No message repeats it.
+ * and there it stays. An `@` past the host is refused everywhere: a password holding a raw `/`, `?` or `#`
+ * leaves one there, and `https://alice:123/456@host` sends the key to a host named `alice`. No message repeats
+ * the URL.
  */
 export function checkBaseUrl(baseUrl: string): string {
     const text = parsedText(baseUrl);
@@ -91,9 +72,10 @@ export function checkBaseUrl(baseUrl: string): string {
                 'bad_request', 'baseUrl must not hold a user or password, which fetch cannot send',
             );
         }
-        if (hostCutShort(text)) {
-            throw new InternetDataError('bad_request', 'baseUrl must not hold an @ past its host, where a password '
-                + 'with a /, ? or # leaves one: write an @ in a path as %40');
+        const authority = AUTHORITY.exec(text);
+        if (authority !== null && text.includes('@', authority[0].length)) {
+            throw new InternetDataError('bad_request', 'baseUrl must not hold an @ past its host. In a user name '
+                + 'or password, write /, ? and # as %2F, %3F and %23; elsewhere, write the @ as %40');
         }
     }
     return baseUrl;

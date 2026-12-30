@@ -727,8 +727,9 @@ test('an octet with a leading zero is no address', async () => {
 });
 
 // A password holding a raw `/`, `?` or `#` ends the host early. Where what comes before is a number or nothing,
-// the URL parses, and the key went to a host named as the user is.
-test('a base URL whose password cuts the host short is refused, and nothing is sent', () => {
+// the URL parses, and the key went to a host named as the user is. Nothing tells such an `@` from one a path
+// means, so every one past the host is refused, and a literal one is written `%40`.
+test('a base URL with an @ past its host is refused, and nothing is sent', () => {
     let sent = 0;
     const fetch = async () => {
         sent++;
@@ -739,9 +740,15 @@ test('a base URL whose password cuts the host short is refused, and nothing is s
         'https://alice:123\\456@api.internetdata.io', 'https:alice:123/456@api.internetdata.io',
         'https://alice/456@api.internetdata.io', 'https://alice:1/a@b@api.internetdata.io',
         'https://alice:123/456@proxy', 'https://alice:123/456@localhost:8080', 'https://alice:123/456@[::1]',
-        // A user name with a `.`, a password with two slashes, and a line separator.
         'https://alice.b:123/456@proxy', 'https://alice:12/3/@proxy', 'https://alice:1/2/@localhost/v1',
         'https://alice:123/4\u20285@api.internetdata.io',
+        // Paths that read as harmless, each of which a password can end in the same way.
+        'http://127.0.0.1:8080/v1/@edge', 'https://proxy.example.test/v1/@edge', 'http://[::1]:8080/a@b',
+        'http://localhost:8080/a@b', 'https://proxy.example.test/@v1', 'https://proxy.example.test/v1?u=a@b',
+        'https://proxy.example.test/v1#a@b', 'https://proxy.example.test\\@edge',
+        // Read as the URL parser reads them: tabs and newlines dropped, leading blanks and extra slashes too.
+        ' \thttps://proxy.example.test/\n@edge', 'ht\ttps://proxy.example.test/v1/@edge',
+        'http:////\\proxy.example.test/@edge', 'https://a@b@proxy.example.test/@edge',
     ];
     for (const baseUrl of refused) {
         for (const build of [
@@ -752,17 +759,18 @@ test('a base URL whose password cuts the host short is refused, and nothing is s
             assert.throws(build, (err) => {
                 assert.ok(err instanceof InternetDataError, `${baseUrl}: ${err}`);
                 assert.equal(err.kind, 'bad_request', baseUrl);
-                assert.doesNotMatch(`${err.message} ${err.cause ?? ''}`, /alice|123|456|internetdata|localhost|proxy|\[::1/, baseUrl);
+                assert.doesNotMatch(`${err.message} ${err.cause ?? ''}`,
+                    /alice|123|456|internetdata|localhost|proxy|edge|\[::1/, baseUrl);
                 return true;
             }, baseUrl);
         }
     }
+    // A URL that parses names the fix.
+    assert.throws(() => new InternetData({ baseUrl: 'http://127.0.0.1:8080/v1/@edge' }), /write the @ as %40/);
     assert.equal(sent, 0);
-    // A literal `@` in a path stays where it names no host.
     for (const baseUrl of [
         ...data.baseUrlLogin.accepted,
-        'http://127.0.0.1:8080/v1/@edge', 'https://proxy.example.test/v1/@edge', 'http://[::1]:8080/a@b',
-        'http://localhost:8080/a@b',
+        'http://127.0.0.1:8080/v1/%40edge', 'http://[::1]:8080/a%40b',
     ]) {
         assert.doesNotThrow(() => new InternetData({ baseUrl: baseUrl, apiKey: KEY, fetch: fetch }), baseUrl);
     }
@@ -966,8 +974,8 @@ test('a base URL with a login is refused where it cannot be sent, and never reac
             }, baseUrl);
         }
     }
-    // An `@` anywhere else is no login, nor is an empty one, and none of these changes.
-    for (const baseUrl of ['http://127.0.0.1:1/a@b', 'http://127.0.0.1:1/?q=a@b', 'http://@127.0.0.1:1', '/relative@b']) {
+    // An empty login names nobody, and a relative URL has no host for an `@` to be past: neither changes.
+    for (const baseUrl of ['http://127.0.0.1:1/a%40b', 'http://@127.0.0.1:1', '/relative@b']) {
         const url = new InternetData({ baseUrl: baseUrl }).oauth.authorizationUrl('c', 'http://127.0.0.1/cb', 'x');
         assert.ok(url.startsWith(`${baseUrl}/oauth/authorize?`), `${baseUrl}: ${url}`);
     }
